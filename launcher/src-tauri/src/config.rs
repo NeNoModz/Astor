@@ -89,6 +89,7 @@ pub struct LaunchOptions {
     pub dlss_preset: String,
     pub dlss_int8: String,
     pub rt: String,
+    pub scene_detail: String,
     pub texture_filtering: String,
     pub mip_bias: Option<f32>,
     pub subrender_workers: u8,
@@ -130,6 +131,7 @@ impl Default for LaunchOptions {
             dlss_preset: DEFAULT.into(),
             dlss_int8: "off".into(),
             rt: "hardware".into(),
+            scene_detail: "game".into(),
             texture_filtering: "game".into(),
             mip_bias: None,
             subrender_workers: 8,
@@ -382,6 +384,10 @@ impl Config {
             "Choose a supported game language"
         );
         ensure!(
+            matches!(options.scene_detail.as_str(), "game" | "clear" | "detail"),
+            "Choose a supported scene profile"
+        );
+        ensure!(
             matches!(options.texture_filtering.as_str(), "game" | "stable" | "8x" | "16x"),
             "Choose a supported texture filtering mode"
         );
@@ -616,6 +622,18 @@ mod tests {
             assert!(restored.launch.lazy_pipelines);
         }
         config.launch.prepare_mode = "unsupported".into();
+        assert!(config.validate().is_err());
+    }
+
+    #[test]
+    fn scene_profile_is_opt_in_and_validated() {
+        let mut config: Config = serde_json::from_str(r#"{"launch": {}}"#).unwrap();
+        assert_eq!(config.launch.scene_detail, "game");
+        for profile in ["game", "clear", "detail"] {
+            config.launch.scene_detail = profile.into();
+            config.validate().unwrap();
+        }
+        config.launch.scene_detail = "invalid".into();
         assert!(config.validate().is_err());
     }
 

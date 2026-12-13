@@ -568,7 +568,7 @@ fn act_on(s: &mut State, act: u32) {
     } else if act & (RIGHT | NEXT_PAGE) != 0 {
         s.menu.page = (page + 1) % PAGE_COUNT;
     } else if act & CONFIRM != 0 {
-        match s.opts[o].def.env.filter(|_| s.opts[o].env.is_some()) {
+        match s.opts[o].env.as_ref().map(|e| e.2) {
             Some(var) => {
                 s.menu.note = Some(format!(
                     "Fixed by {var} in the environment: not changed here."
@@ -910,9 +910,10 @@ fn show(s: &mut State) {
         let label_tone = if selected { Tone::Heading } else { Tone::Text };
         let mut spans = vec![span(LABEL_AT, opt.def.label, label_tone)];
         match (&opt.env, s.menu.edit.filter(|_| selected)) {
-            (Some((text, _)), _) => {
+            (Some((text, _, source)), _) => {
                 spans.push(span(VALUE_AT, text.clone(), Tone::Fixed));
-                spans.push(span(WHEN_AT, "environment", Tone::Fixed));
+                let label = if *source == larp_game::settings::SCENE_SWITCH { "scene profile" } else { "environment" };
+                spans.push(span(WHEN_AT, label, Tone::Fixed));
             }
             (None, Some(e)) => {
                 spans.push(span(
@@ -946,8 +947,13 @@ fn show(s: &mut State) {
         rows.push(row(Band::Plain, vec![span(1, line, Tone::Text)]));
     }
     let (effect, effect_tone, state_line) = match selected {
-        Some(o) => match (&o.env, o.def.env) {
-            (Some((text, _)), Some(var)) => (
+        Some(o) => match &o.env {
+            Some((_, _, larp_game::settings::SCENE_SWITCH)) => (
+                "Set by the scene profile. Select Game default in Graphics and restart to edit.".into(),
+                Tone::Fixed,
+                String::new(),
+            ),
+            Some((text, _, var)) => (
                 format!("Fixed by {var}={text} in the environment; the file's value is not used."),
                 Tone::Fixed,
                 if o.def.target == Target::UpscalerScale {

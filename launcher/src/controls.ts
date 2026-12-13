@@ -283,6 +283,17 @@ export const launchFields: LaunchFieldMeta[] = [
     ],
   },
   {
+    key: 'sceneDetail',
+    label: 'Scene profile',
+    description: 'Clear Motion removes motion blur and depth of field. World Detail also extends draw distance and changes shadows and reflections. It may reduce FPS. Restart to apply.',
+    control: 'select',
+    choices: [
+      ['game', 'Game default'],
+      ['clear', 'Clear Motion'],
+      ['detail', 'World Detail'],
+    ],
+  },
+  {
     key: 'textureFiltering',
     label: 'Texture filtering',
     description: 'Reduce shimmer on repeating textures. Higher filtering improves angled surfaces but can cost FPS. Restart to apply.',
@@ -473,6 +484,7 @@ export const keybindGroups: KeybindGroupMeta[] = [
 
 /** Player-facing primary Graphics tab fields (in clean player priority order). */
 export const graphicsTabFields: string[] = [
+  'sceneDetail',
   'console',
   'display_mode',
   'hdr',

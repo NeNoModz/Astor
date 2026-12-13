@@ -1,4 +1,9 @@
 export default {
+  "Scene profile": "Profil sceny",
+  "Clear Motion": "Wyraźny ruch",
+  "World Detail": "Szczegóły świata",
+  "Controlled by the scene profile in Graphics.": "Ustawienie kontrolowane przez profil sceny w grafice.",
+  "Clear Motion removes motion blur and depth of field. World Detail also extends draw distance and changes shadows and reflections. It may reduce FPS. Restart to apply.": "Wyraźny ruch wyłącza rozmycie ruchu i głębię ostrości. Szczegóły świata dodatkowo zwiększają zasięg widzenia i zmieniają cienie i odbicia. Może to obniżyć FPS. Uruchom grę ponownie.",
   "Texture filtering": "Filtrowanie tekstur",
   "Reduce shimmer on repeating textures. Higher filtering improves angled surfaces but can cost FPS. Restart to apply.": "Ogranicza migotanie powtarzanych tekstur. Mocniejszy filtr może obniżyć FPS. Uruchom grę ponownie.",
   "Game default": "Domyślne gry",

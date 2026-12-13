@@ -1,6 +1,11 @@
 // Traditional Chinese launcher translations.
 // Adapted from the Simplified Chinese catalog with OpenCC and Taiwan-specific wording.
 export default {
+  "Scene profile": "場景預設",
+  "Clear Motion": "清晰動態",
+  "World Detail": "世界細節",
+  "Controlled by the scene profile in Graphics.": "由圖形設定中的場景預設控制。",
+  "Clear Motion removes motion blur and depth of field. World Detail also extends draw distance and changes shadows and reflections. It may reduce FPS. Restart to apply.": "清晰動態關閉動態模糊與景深。世界細節還會增加繪製距離並調整陰影和反射，可能降低幀率。重新啟動遊戲後生效。",
   "Texture filtering": "材質過濾",
   "Reduce shimmer on repeating textures. Higher filtering improves angled surfaces but can cost FPS. Restart to apply.": "減少重複材質的閃爍。提高過濾等級可能降低幀率。重新啟動遊戲後生效。",
   "Game default": "遊戲預設",

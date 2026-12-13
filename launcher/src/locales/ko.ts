@@ -1,6 +1,11 @@
 // Full Korean (ko) launcher translations for VODKA.
 // English source text is the fallback and the lookup key. Keep numbered placeholders ({0}, {1}, ...) intact.
 export default {
+  "Scene profile": "장면 프로필",
+  "Clear Motion": "선명한 움직임",
+  "World Detail": "월드 디테일",
+  "Controlled by the scene profile in Graphics.": "그래픽의 장면 프로필에서 제어합니다.",
+  "Clear Motion removes motion blur and depth of field. World Detail also extends draw distance and changes shadows and reflections. It may reduce FPS. Restart to apply.": "선명한 움직임은 모션 블러와 피사계 심도를 끕니다. 월드 디테일은 추가로 표시 거리를 늘리고 그림자와 반사를 조정합니다. FPS가 낮아질 수 있습니다. 게임을 다시 시작하세요.",
   "Texture filtering": "텍스처 필터링",
   "Reduce shimmer on repeating textures. Higher filtering improves angled surfaces but can cost FPS. Restart to apply.": "반복 텍스처의 깜박임을 줄입니다. 필터링을 높이면 FPS가 낮아질 수 있습니다. 게임을 다시 시작하세요.",
   "Game default": "게임 기본값",

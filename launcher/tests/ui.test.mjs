@@ -133,3 +133,10 @@ test('Radeon quality uses supported picture choices and preserves frame generati
     upscaler: 'fsr', upscaler_sharpening: '0.5', upscaler_sharpener: 'cas', texture_detail: 'full',
   })
 })
+
+test('Graphics exposes both scene profiles independently of Radeon upscaling', () => {
+  assert.ok(graphicsTabFields.includes('sceneDetail'))
+  const field = launchFields.find(f => f.key === 'sceneDetail')
+  assert.deepEqual(field.choices.map(([key]) => key), ['game', 'clear', 'detail'])
+  assert.equal('sceneDetail' in radeonQuality.launch, false)
+})

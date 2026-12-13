@@ -1,4 +1,9 @@
 export default {
+  "Scene profile": "Sahne profili",
+  "Clear Motion": "Net hareket",
+  "World Detail": "Dünya ayrıntıları",
+  "Controlled by the scene profile in Graphics.": "Grafiklerdeki sahne profili belirler.",
+  "Clear Motion removes motion blur and depth of field. World Detail also extends draw distance and changes shadows and reflections. It may reduce FPS. Restart to apply.": "Net hareket, hareket bulanıklığını ve alan derinliğini kapatır. Dünya ayrıntıları ayrıca çizim mesafesini artırır, gölgeleri ve yansımaları değiştirir. FPS düşebilir. Oyunu yeniden başlatın.",
   "Texture filtering": "Doku filtreleme",
   "Reduce shimmer on repeating textures. Higher filtering improves angled surfaces but can cost FPS. Restart to apply.": "Tekrarlanan dokulardaki titreşimi azaltır. Daha güçlü filtreleme FPS değerini düşürebilir. Oyunu yeniden başlatın.",
   "Game default": "Oyun varsayılanı",

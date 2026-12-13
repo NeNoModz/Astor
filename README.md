@@ -149,6 +149,23 @@ All five shader/hook toggles default to **On** (leaving the title's look and ful
 
 ## Radeon image quality
 
+For clearer camera movement, choose **Graphics → Scene profile → Clear Motion**
+and restart the game. It disables motion blur and depth of field globally,
+including in cutscenes. It leaves resolution, upscaling, frame generation and
+draw distance alone. Compare the same drive and camera pan before changing
+anything else. Temporal smearing from the upscaler can still occur.
+
+**World Detail** is experimental. It includes Clear Motion, sets draw scale to
+125%, extends building and object texture distances, selects High for trees,
+surface detail, shadows and reflections, and enables 1024×512 water reflections
+with screen-space reflections. It can replace higher manual values and increase
+frame times in dense areas. Switch back to Clear Motion if camera pans stutter.
+
+Select **Game default** and restart to resume your saved settings. Profiles
+leave the underlying settings.ini choices intact. For direct launches, set
+`LARP_SCENE_DETAIL` to `clear` or `detail`, or unset it to disable the profile.
+Individual environment overrides take priority.
+
 In the Radeon launcher, select **Upscaling → Apply FSR Ultra Quality**, then restart.
 This saves FSR at 77% render scale per axis, CAS sharpening at 0.5, full texture detail,
 16× anisotropic filtering and an empty launcher mip bias override. It leaves output

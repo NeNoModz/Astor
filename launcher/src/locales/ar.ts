@@ -1,4 +1,9 @@
 export default {
+  "Scene profile": "ملف المشهد",
+  "Clear Motion": "حركة واضحة",
+  "World Detail": "تفاصيل العالم",
+  "Controlled by the scene profile in Graphics.": "يتحكم فيه ملف المشهد في إعدادات الرسومات.",
+  "Clear Motion removes motion blur and depth of field. World Detail also extends draw distance and changes shadows and reflections. It may reduce FPS. Restart to apply.": "تعطّل الحركة الواضحة ضبابية الحركة وعمق المجال. تزيد تفاصيل العالم أيضًا مسافة الرسم وتعدّل الظلال والانعكاسات. قد ينخفض معدل الإطارات. أعد تشغيل اللعبة.",
   "Texture filtering": "ترشيح الخامات",
   "Reduce shimmer on repeating textures. Higher filtering improves angled surfaces but can cost FPS. Restart to apply.": "يقلل وميض الخامات المتكررة. قد ينخفض معدل الإطارات عند زيادة الترشيح. أعد تشغيل اللعبة.",
   "Game default": "إعداد اللعبة الافتراضي",

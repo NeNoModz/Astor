@@ -326,6 +326,7 @@ const MANAGED_LARP_ENV_KEYS: &[&str] = &[
     "LARP_DS_HAPTICS",
     "LARP_DS_TRIGGER_STRENGTH",
     "LARP_DS_LIGHTBAR",
+    "LARP_SCENE_DETAIL",
     "LARP_TEXTURE_FILTERING",
     "LARP_MIP_BIAS",
     "LARP_KEPT_MIPS_MB",
@@ -601,6 +602,9 @@ fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> 
     }
     if launch.ds_lightbar != "dynamic" && !launch.ds_lightbar.is_empty() {
         child.env("LARP_DS_LIGHTBAR", &launch.ds_lightbar);
+    }
+    if launch.scene_detail != "game" {
+        child.env("LARP_SCENE_DETAIL", &launch.scene_detail);
     }
     if launch.texture_filtering != "game" {
         child.env("LARP_TEXTURE_FILTERING", &launch.texture_filtering);
@@ -2205,6 +2209,7 @@ mod tests {
         launch.ds_haptics = false;
         launch.ds_trigger_strength = "weak".into();
         launch.ds_lightbar = "off".into();
+        launch.scene_detail = "detail".into();
         launch.texture_filtering = "8x".into();
         launch.mip_bias = Some(-0.5);
         launch.kept_mips_mb = Some(1024);
@@ -2220,6 +2225,7 @@ mod tests {
         for key in [
             "LARP_RESOLUTION",
             "LARP_NO_TEARING",
+            "LARP_SCENE_DETAIL",
             "LARP_TEXTURE_FILTERING",
             "LARP_MIP_BIAS",
             "LARP_KEPT_MIPS_MB",

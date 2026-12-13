@@ -1,5 +1,10 @@
 // English keys are also the fallback strings used by the launcher.
 export default {
+  "Scene profile": "Профиль сцены",
+  "Clear Motion": "Чёткое движение",
+  "World Detail": "Детализация мира",
+  "Controlled by the scene profile in Graphics.": "Задаётся профилем сцены в настройках графики.",
+  "Clear Motion removes motion blur and depth of field. World Detail also extends draw distance and changes shadows and reflections. It may reduce FPS. Restart to apply.": "Чёткое движение отключает размытие в движении и глубину резкости. Детализация мира также увеличивает дальность прорисовки и меняет тени и отражения. FPS может снизиться. Перезапустите игру.",
   "Texture filtering": "Фильтрация текстур",
   "Reduce shimmer on repeating textures. Higher filtering improves angled surfaces but can cost FPS. Restart to apply.": "Снижает мерцание повторяющихся текстур. Усиленная фильтрация может снизить FPS. Перезапустите игру.",
   "Game default": "Как в игре",

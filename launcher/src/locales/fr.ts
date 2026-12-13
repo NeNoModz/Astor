@@ -1,6 +1,11 @@
 // Traduction française du lanceur VODKA.
 // La clé est le texte anglais source ; utilisez les mêmes arguments numérotés ({0}, {1}…) dans la traduction.
 export default {
+  "Scene profile": "Profil de scène",
+  "Clear Motion": "Mouvement net",
+  "World Detail": "Détails du monde",
+  "Controlled by the scene profile in Graphics.": "Défini par le profil de scène dans Graphismes.",
+  "Clear Motion removes motion blur and depth of field. World Detail also extends draw distance and changes shadows and reflections. It may reduce FPS. Restart to apply.": "Mouvement net supprime le flou de mouvement et de profondeur de champ. Détails du monde augmente aussi la distance d’affichage et ajuste les ombres et reflets. Les FPS peuvent baisser. Redémarrez le jeu.",
   "Texture filtering": "Filtrage des textures",
   "Reduce shimmer on repeating textures. Higher filtering improves angled surfaces but can cost FPS. Restart to apply.": "Réduit le scintillement des textures répétées. Un filtrage plus fort peut réduire les FPS. Redémarrez le jeu.",
   "Game default": "Réglage du jeu",

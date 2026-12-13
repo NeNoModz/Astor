@@ -1440,9 +1440,11 @@ function renderPlay(): string {
 
 function renderTitleSettingRow(def: Definition): string {
   const isRes = def.launchOnly && def.key === 'resolution'
-  const current = isRes ? config.launch.resolution : displayChoice(def.key)
+  const fixed = def.sceneValues[config.launch.sceneDetail]
+  const current = isRes ? config.launch.resolution : fixed ?? displayChoice(def.key)
   const modified = isRes ? isLaunchModified('resolution') : isTitleModified(def.key)
-  const dim = getFieldDimState(def.key)
+  const dim = fixed === undefined ? getFieldDimState(def.key)
+    : { disabled: true, offHint: t('Controlled by the scene profile in Graphics.') }
   const id = 'setting-' + def.key
   const desc = dim.disabled && dim.offHint ? dim.offHint
     : def.key === 'upscaler_mode' && isSeriesS() && !nativeAvailable()
@@ -1501,7 +1503,7 @@ function renderTitleSettingRow(def: Definition): string {
             : `<label class="setting-label" for="${id}">${tx(def.label)}</label>`}
           <span class="mod-dot" title="${esc(t('Modified from default'))}"></span>
         </div>
-        ${def.advanced ? '' : '<p class="setting-desc">' + tx(desc) + '</p>'}
+        ${def.advanced && fixed === undefined ? '' : '<p class="setting-desc">' + tx(desc) + '</p>'}
       </div>
       <div class="${cellClass}">
         <button type="button" class="btn sm icon-only ghost revert-btn"

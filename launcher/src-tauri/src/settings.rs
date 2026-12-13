@@ -25,6 +25,7 @@ pub struct Definition {
     default_detail: Option<&'static str>,
     advanced: bool,
     launch_only: bool,
+    scene_values: BTreeMap<&'static str, &'static str>,
 }
 
 pub fn definitions() -> Vec<Definition> {
@@ -39,6 +40,9 @@ pub fn definitions() -> Vec<Definition> {
             default_detail: def.target.layer_default(),
             advanced: def.page == Page::Untested,
             launch_only: def.at_launch(),
+            scene_values: title::SCENE_PROFILES.into_iter().filter_map(|profile| {
+                def.scene_choice(profile).map(|choice| (profile, choice.text))
+            }).collect(),
         })
         .collect()
 }

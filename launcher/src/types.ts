@@ -46,6 +46,7 @@ export interface LaunchOptions {
   dlssPreset: string
   dlssInt8: string
   rt: string
+  sceneDetail: 'game' | 'clear' | 'detail'
   textureFiltering: string
   mipBias: number | null
   subrenderWorkers: number
@@ -92,6 +93,7 @@ export interface Definition {
   defaultDetail: string | null
   advanced: boolean
   launchOnly: boolean
+  sceneValues: Record<string, string>
 }
 
 export interface Bootstrap {

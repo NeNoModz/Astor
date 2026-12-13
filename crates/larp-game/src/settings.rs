@@ -278,7 +278,36 @@ pub struct Setting {
     pub env: Option<&'static str>,
 }
 
+/// Launch-only scene overrides. Shared with the launcher so its preview
+/// and the values the renderer receives come from the same choice table.
+pub const SCENE_SWITCH: &str = "LARP_SCENE_DETAIL";
+pub const SCENE_PROFILES: [&str; 2] = ["clear", "detail"];
+
 impl Setting {
+    pub fn scene_choice(&self, profile: &str) -> Option<Choice> {
+        if !SCENE_PROFILES.contains(&profile) {
+            return None;
+        }
+        let value = match self.key {
+            "motion_blur" | "depth_of_field" => "off",
+            _ if profile == "clear" => return None,
+            // Stay on the existing raster and reflection paths. Never
+            // change the RT backend, output dimensions or frame pacing.
+            "draw_scale" => "125%",
+            "tex_lod_scale_buildings" | "tex_lod_scale_objects" => "1.5",
+            "tree_quality" | "imposter_quality" | "pom_quality" | "decal_quality"
+            | "directional_shadow_quality" | "local_shadow_quality" | "shadow_grass_shadows"
+            | "reflection_quality" | "mirror_quality" | "water_lighting_quality"
+            | "water_tessellation_quality" => "high",
+            "ssro_sample_count" => "4",
+            "water_reflection_res_x" => "1024",
+            "water_reflection_res_y" => "512",
+            "water_reflection_ssr" => "on",
+            _ => return None,
+        };
+        self.choices.iter().copied().find(|choice| choice.text == value)
+    }
+
     /// Parsed and preserved in settings.ini, never listed by either settings UI.
     pub const fn ini_only(&self) -> bool {
         matches!(self.target, Target::FrameWarp)
@@ -942,6 +971,29 @@ mod tests {
         for (choice, percent) in def.choices.iter().zip([75, 100, 125, 150, 200]) {
             assert_eq!(choice.text, format!("{percent}%"));
             assert_eq!(choice.value, f64::from(percent) / 100.0);
+        }
+    }
+
+    #[test]
+    fn scene_profiles_only_select_supported_settings() {
+        let picks = |profile: &str| SETTINGS.iter().filter_map(|s| {
+            s.scene_choice(profile).map(|choice| (s.key, choice.text))
+        }).collect::<std::collections::BTreeMap<_, _>>();
+        assert!(picks("game").is_empty());
+        assert!(picks("unknown").is_empty());
+        let clear = picks("clear");
+        assert_eq!(clear.len(), 2);
+        assert_eq!(clear["motion_blur"], "off");
+        assert_eq!(clear["depth_of_field"], "off");
+        let detail = picks("detail");
+        assert_eq!(detail.len(), 20);
+        assert!(clear.iter().all(|(key, value)| detail.get(key) == Some(value)));
+        assert_eq!(detail["water_reflection_res_x"], "1024");
+        assert_eq!(detail["water_reflection_res_y"], "512");
+        assert_eq!(detail["draw_scale"], "125%");
+        for key in ["upscaler", "upscaler_mode", "frame_generation", "resolution",
+                    "frame_rate", "gamma", "crowd_density", "traffic_density", "taa"] {
+            assert!(!detail.contains_key(key), "{key}");
         }
     }
 

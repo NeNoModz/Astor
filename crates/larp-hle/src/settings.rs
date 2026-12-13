@@ -56,8 +56,8 @@ struct Opt {
     /// them (read at its first apply for every option).
     title: Option<f64>,
     /// The environment's value, when a variable fixes the option: its text
-    /// and the number.
-    env: Option<(String, f64)>,
+    /// the number and the controlling variable.
+    env: Option<(String, f64, &'static str)>,
 }
 
 impl Opt {
@@ -188,7 +188,7 @@ fn parse_scale_env(text: &str, min: f64, max: f64) -> Option<f64> {
 }
 
 /// The environment's value for `s`, if a variable fixes it.
-fn env(s: &Setting) -> Option<(String, f64)> {
+fn env(s: &Setting) -> Option<(String, f64, &'static str)> {
     let var = s.env?;
     let text = std::env::var(var).ok()?;
     let value = match s.target {
@@ -267,7 +267,7 @@ fn env(s: &Setting) -> Option<(String, f64)> {
         Target::PanelScale => parse_panel_scale_env(&text),
     };
     match value {
-        Some(v) => Some((text.trim().to_owned(), v)),
+        Some(v) => Some((text.trim().to_owned(), v, var)),
         None => {
             tracing::warn!("settings: {var}={text} is not a value this option takes, not used");
             None
@@ -431,6 +431,7 @@ pub fn load(path: PathBuf) {
         }
     };
     let file = file::File::parse(&text);
+    let scene = std::env::var(larp_game::settings::SCENE_SWITCH).unwrap_or_default();
     let mut opts: Vec<Opt> = SETTINGS
         .iter()
         .map(|def| Opt {
@@ -439,7 +440,13 @@ pub fn load(path: PathBuf) {
             running: None,
             queued: None,
             title: None,
-            env: env(def),
+            // Explicit individual launch switches win. Keep the file's
+            // picks intact so switching back restores the user's settings.
+            env: env(def).or_else(|| {
+                def.scene_choice(&scene).map(|choice| (
+                    choice.text.to_owned(), choice.value, larp_game::settings::SCENE_SWITCH,
+                ))
+            }),
         })
         .collect();
     for line in file.strays() {
@@ -497,7 +504,7 @@ pub fn load(path: PathBuf) {
         .filter_map(|o| {
             o.env
                 .as_ref()
-                .map(|(t, _)| format!("{}={t} ({})", o.def.key, o.def.env.unwrap_or_default()))
+                .map(|(t, _, source)| format!("{}={t} ({source})", o.def.key))
         })
         .collect();
     println!(
@@ -521,7 +528,7 @@ pub fn load(path: PathBuf) {
     );
     for o in opts.iter().filter(|o| matches!(o.def.target, Target::OutputSize { .. })) {
         let given = match &o.env {
-            Some((_, v)) => format!("{} from {}", o.number(*v), o.def.env.unwrap_or_default()),
+            Some((_, v, source)) => format!("{} from {source}", o.number(*v)),
             None => "the title's own, its saved setting".to_owned(),
         };
         println!("resolution     the title's output size this run: {given}");
@@ -543,7 +550,7 @@ pub fn output_size() -> Option<(u32, u32)> {
     let guard = state();
     let s = guard.as_ref()?;
     let o = s.opts.iter().find(|o| matches!(o.def.target, Target::OutputSize { .. }))?;
-    o.env.as_ref().map(|(_, v)| size_of(*v))
+    o.env.as_ref().map(|(_, v, _)| size_of(*v))
 }
 
 /// Whether this run keeps one of the title's screen effects (the variable's value, else the
@@ -1188,6 +1195,36 @@ fn thread() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clear_motion_overrides_saved_blur_only_for_this_run() {
+        const CHILD: &str = "LARP_TEST_CLEAR_MOTION";
+        let Ok(profile) = std::env::var(CHILD) else {
+            for profile in ["clear", "game"] {
+                let output = std::process::Command::new(std::env::current_exe().unwrap())
+                    .args(["--exact", std::thread::current().name().unwrap(), "--nocapture"])
+                    .env(CHILD, profile)
+                    .env(larp_game::settings::SCENE_SWITCH, profile)
+                    .env_remove("LARP_DEPTH_OF_FIELD")
+                    .output()
+                    .unwrap();
+                let stdout = String::from_utf8_lossy(&output.stdout);
+                assert!(output.status.success() && stdout.contains("1 passed;"),
+                    "{stdout}{}", String::from_utf8_lossy(&output.stderr));
+            }
+            return;
+        };
+        let path = std::env::temp_dir().join(format!("larp-blur-{}.ini", std::process::id()));
+        let saved = "[picture]\nmotion_blur = on\ndepth_of_field = on\n";
+        std::fs::write(&path, saved).unwrap();
+        load(path.clone());
+        assert_eq!(screen_effect_kept(ScreenEffect::DepthOfField), profile == "game");
+        let guard = state();
+        let blur = guard.as_ref().unwrap().opts.iter().find(|o| o.def.key == "motion_blur").unwrap();
+        assert_eq!(blur.written(), Some(if profile == "game" { 1.0 } else { 0.0 }));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), saved);
+        std::fs::remove_file(path).unwrap();
+    }
 
     #[test]
     fn panel_scale_env_takes_a_percent_or_a_factor_within_bounds() {
