@@ -1,11 +1,7 @@
-//! Sharpening of the upscaled picture, one strength for whichever upscaler
-//! answers the title's (the layer's settings, [`ask`]): FSR sharpens with
-//! its own RCAS, given the strength in its dispatch (`crate::fsr`); DLSS
-//! has no sharpening of its own, so a compute pass of ours runs directly on
-//! DLSS's output using either **AMD FidelityFX RCAS** (default, with
-//! anti-ringing + denoise) or **AMD FidelityFX CAS** (contrast-adaptive
-//! micro-contrast), selectable live via [`ask_mode`]. With the title's own
-//! upscaler nothing is sharpened.
+//! DLSS uses the layer's sharpening pass. FSR uses its internal RCAS by
+//! default or writes into the same scratch path for an explicit CAS request.
+//! The selected pass reads the scratch texture and writes the original output.
+//! Only one filter runs per picture.
 //!
 //! # HDR-safe math (`SHARPEN_HDR`)
 //!
@@ -17,9 +13,9 @@
 //! HDR with a local neighborhood radiance ceiling so highlights stay crisp
 //! without fireflies or halo rings.
 //!
-//! # Zero-copy dispatch ([`prepare_dlss_target`], [`record_from`])
+//! # Zero-copy dispatch ([`prepare_target`], [`record_from`])
 //!
-//! DLSS writes directly into our scratch UAV texture (`src`), then this pass
+//! The upscaler writes directly into our scratch UAV texture (`src`), then this pass
 //! reads `src` (`SRV`) and writes the sharpened image straight into the
 //! title's `output` (`UAV`) with zero full-frame copy.
 
@@ -34,7 +30,7 @@ use windows::core::Interface;
 use crate::barriers::{ACCESS_SHADER_RESOURCE, LAYOUT_UNORDERED_ACCESS};
 use crate::host::HostList;
 
-/// Which sharpening filter runs on DLSS's output ([`ask_mode`]).
+/// Which sharpening filter runs on the upscaler's output ([`ask_mode`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u32)]
 pub enum Mode {
@@ -43,12 +39,15 @@ pub enum Mode {
     Rcas = 0,
     /// AMD FidelityFX CAS: 3x3 contrast-adaptive micro-contrast sharpening.
     Cas = 1,
+    /// Leave the left half untouched as a live reference.
+    CasSplit = 2,
 }
 
 impl Mode {
     fn from_u32(v: u32) -> Self {
         match v {
             1 => Self::Cas,
+            2 => Self::CasSplit,
             _ => Self::Rcas,
         }
     }
@@ -57,18 +56,19 @@ impl Mode {
         match self {
             Self::Rcas => "AMD RCAS",
             Self::Cas => "AMD CAS",
+            Self::CasSplit => "Original left / CAS right",
         }
     }
 
     fn index(self, hdr: bool) -> usize {
-        (self as usize) * 2 + usize::from(hdr)
+        usize::from(self != Self::Rcas) * 2 + usize::from(hdr)
     }
 }
 
 /// The strength asked for, 0 (off) to 1, as an `f32`'s bits.
 static ASKED: AtomicU32 = AtomicU32::new(0);
 
-/// Which DLSS sharpening filter is selected (`Mode::Rcas` by default).
+/// Which sharpening filter is selected (`Mode::Rcas` by default).
 static MODE: AtomicU32 = AtomicU32::new(Mode::Rcas as u32);
 
 /// Asks for a strength, 0 (off) to 1; taken at the next dispatch.
@@ -82,13 +82,13 @@ pub fn strength() -> f32 {
     f32::from_bits(ASKED.load(Relaxed))
 }
 
-/// Selects the sharpening filter used on DLSS output (`0` = RCAS, `1` = CAS);
+/// Selects the sharpening filter used on upscaled output (`0` = RCAS, `1` = CAS, `2` = split);
 /// taken at the next dispatch.
 pub fn ask_mode(mode: u32) {
     MODE.store(Mode::from_u32(mode) as u32, Relaxed);
 }
 
-/// The currently selected DLSS sharpening filter.
+/// The currently selected sharpening filter.
 pub fn mode() -> Mode {
     Mode::from_u32(MODE.load(Relaxed))
 }
@@ -104,9 +104,10 @@ const FIRST: [u32; 6] = [0; 6];
 
 /// Why the pass was given up for the run.
 static GIVEN_UP: OnceLock<String> = OnceLock::new();
-/// The frame of the last DLSS evaluation ([`prepare_dlss_target`]; 0: none yet)
+/// The frame of the last preparation ([`prepare_target`]; 0: none yet)
 /// and whether it was linear HDR.
-static LAST_DLSS: AtomicU64 = AtomicU64::new(0);
+static LAST_PREPARE: AtomicU64 = AtomicU64::new(0);
+pub(crate) static FSR_CAS_ACTIVE: AtomicBool = AtomicBool::new(false);
 static HDR: AtomicBool = AtomicBool::new(false);
 /// Passes recorded since the last report; scratch textures made since start.
 static PASSES: AtomicU64 = AtomicU64::new(0);
@@ -114,7 +115,7 @@ static MADE: AtomicU64 = AtomicU64::new(0);
 
 fn give_up(why: String) {
     if GIVEN_UP.set(why.clone()).is_ok() {
-        tracing::warn!("sharpening: DLSS sharpening given up for the run; DLSS's picture is not sharpened: {why}");
+        tracing::warn!("sharpening: custom filter unavailable for this run: {why}");
     }
 }
 
@@ -124,158 +125,13 @@ struct Params {
     width: u32,
     height: u32,
     strength: f32,
-    _pad: u32,
+    split: u32,
 }
 
 const CONSTANTS: u32 = (size_of::<Params>() / 4) as u32;
 const _: () = assert!(CONSTANTS == 4);
 
-const SHADER_BODY: &str = r#"
-cbuffer Params : register(b0) {
-    uint g_width;
-    uint g_height;
-    float g_strength;
-    uint g_pad;
-};
-
-Texture2D<float4> g_src : register(t0);
-RWTexture2D<float4> g_dst : register(u0);
-
-float3 sanitize(float3 c) {
-    return float3(
-        (c.r > 0.0) ? min(c.r, 65000.0) : 0.0,
-        (c.g > 0.0) ? min(c.g, 65000.0) : 0.0,
-        (c.b > 0.0) ? min(c.b, 65000.0) : 0.0
-    );
-}
-
-float4 load_clamped(int2 p) {
-    int2 q = clamp(p, int2(0, 0), int2((int)g_width - 1, (int)g_height - 1));
-    return g_src.Load(int3(q, 0));
-}
-
-float3 to_work(float3 c) {
-    c = sanitize(c);
-#if SHARPEN_HDR
-    // Hue-preserving perceptual Reinhard: maps linear [0, +inf) -> [0, 1)
-    // with ~gamma-2 perceptual spacing in shadows/midtones and smooth roll-off
-    // on bright specular highlights.
-    float m = max(c.r, max(c.g, c.b));
-    float tm = sqrt(m / (1.0 + m));
-    return (m > 1e-6) ? c * (tm / m) : float3(0.0, 0.0, 0.0);
-#else
-    return saturate(c);
-#endif
-}
-
-float3 from_work(float3 t, float max_linear) {
-#if SHARPEN_HDR
-    t = max(t, 0.0);
-    float tm = max(t.r, max(t.g, t.b));
-    if (tm <= 1e-6) {
-        return float3(0.0, 0.0, 0.0);
-    }
-    float u = min(tm, 0.9999);
-    float u2 = u * u;
-    float m = u2 / max(1.0 - u2, 1e-4);
-    // Bound linear peak relative to local neighborhood so highlights never
-    // spike near the Reinhard asymptote into bloom blowups or fireflies.
-    m = min(m, max_linear * 1.25 + 0.25);
-    return t * (m / tm);
-#else
-    return saturate(t);
-#endif
-}
-
-float fast_luma(float3 c) {
-    return 0.25 * c.r + 0.5 * c.g + 0.25 * c.b;
-}
-
-float max3(float3 v) {
-    return max(v.r, max(v.g, v.b));
-}
-
-[numthreads(8, 8, 1)]
-void main(uint3 tid : SV_DispatchThreadID) {
-    if (tid.x >= g_width || tid.y >= g_height) {
-        return;
-    }
-    int2 pos = int2(tid.xy);
-    float4 center = load_clamped(pos);
-    float3 b_lin = sanitize(load_clamped(pos + int2( 0, -1)).rgb);
-    float3 d_lin = sanitize(load_clamped(pos + int2(-1,  0)).rgb);
-    float3 e_lin = sanitize(center.rgb);
-    float3 f_lin = sanitize(load_clamped(pos + int2( 1,  0)).rgb);
-    float3 h_lin = sanitize(load_clamped(pos + int2( 0,  1)).rgb);
-
-    float3 b = to_work(b_lin);
-    float3 d = to_work(d_lin);
-    float3 e = to_work(e_lin);
-    float3 f = to_work(f_lin);
-    float3 h = to_work(h_lin);
-
-    float max_lin = max(max(max(max3(b_lin), max3(d_lin)), max(max3(f_lin), max3(h_lin))), max3(e_lin));
-    float s = saturate(g_strength);
-
-#if SHARPEN_CAS
-    // AMD FidelityFX CAS (Contrast Adaptive Sharpening) with 3x3 soft min/max.
-    float3 a_lin = sanitize(load_clamped(pos + int2(-1, -1)).rgb);
-    float3 c_lin = sanitize(load_clamped(pos + int2( 1, -1)).rgb);
-    float3 g_lin = sanitize(load_clamped(pos + int2(-1,  1)).rgb);
-    float3 i_lin = sanitize(load_clamped(pos + int2( 1,  1)).rgb);
-    float3 a = to_work(a_lin);
-    float3 c = to_work(c_lin);
-    float3 g = to_work(g_lin);
-    float3 i = to_work(i_lin);
-    max_lin = max(max_lin, max(max(max3(a_lin), max3(c_lin)), max(max3(g_lin), max3(i_lin))));
-
-    float3 mnRGB = min(min(min(d, e), min(f, b)), h);
-    float3 mnRGB2 = min(mnRGB, min(min(a, c), min(g, i)));
-    mnRGB += mnRGB2;
-
-    float3 mxRGB = max(max(max(d, e), max(f, b)), h);
-    float3 mxRGB2 = max(mxRGB, max(max(a, c), max(g, i)));
-    mxRGB += mxRGB2;
-
-    float3 rcpMRGB = rcp(max(mxRGB, 1e-5));
-    float3 ampRGB = sqrt(saturate(min(mnRGB, 2.0 - mxRGB) * rcpMRGB));
-
-    // Scale linearly from 0.0 (off) to 1.0 (full official CAS peak -1/5) so
-    // low values (0.1..0.3) are genuinely subtle instead of jumping straight
-    // to -1/8.
-    float3 wRGB = ampRGB * (-0.2 * s);
-    float3 rcpWeightRGB = rcp(1.0 + 4.0 * wRGB);
-    float3 outRGB = (b * wRGB + d * wRGB + f * wRGB + h * wRGB + e) * rcpWeightRGB;
-#else
-    // AMD FidelityFX RCAS (Robust Contrast Adaptive Sharpening) with single-
-    // pixel denoise damping and analytical anti-ringing lobe bounds.
-    float bL = fast_luma(b);
-    float dL = fast_luma(d);
-    float eL = fast_luma(e);
-    float fL = fast_luma(f);
-    float hL = fast_luma(h);
-
-    float nz = 0.25 * (bL + dL + fL + hL) - eL;
-    float maxL = max(max(max(bL, dL), max(fL, hL)), eL);
-    float minL = min(min(min(bL, dL), min(fL, hL)), eL);
-    nz = saturate(abs(nz) * rcp(max(maxL - minL, 1e-5)));
-    nz = -0.5 * nz + 1.0;
-
-    float3 mn4 = min(min(b, d), min(f, h));
-    float3 mx4 = max(max(b, d), max(f, h));
-
-    float3 hitMin = min(mn4, e) * rcp(max(4.0 * mx4, 1e-5));
-    float3 hitMax = (1.0 - max(mx4, e)) * rcp(min(4.0 * mn4 - 4.0, -1e-5));
-    float3 lobeRGB = max(-hitMin, hitMax);
-
-    // RCAS limit: 0.25 - 1/16 = 0.1875.
-    float lobe = max(-0.1875, min(max3(lobeRGB), 0.0)) * s * nz;
-    float3 outRGB = (lobe * (b + d + f + h) + e) * rcp(4.0 * lobe + 1.0);
-#endif
-
-    g_dst[pos] = float4(from_work(outRGB, max_lin), center.a);
-}
-"#;
+const SHADER_BODY: &str = include_str!("sharpen.hlsl");
 
 /// The HLSL compute shader source for `mode` (RCAS or CAS) and `hdr` (linear
 /// HDR or SDR).
@@ -283,7 +139,7 @@ fn source(mode: Mode, hdr: bool) -> String {
     format!(
         "#define SHARPEN_HDR {}\n#define SHARPEN_CAS {}\n{SHADER_BODY}",
         u8::from(hdr),
-        u8::from(mode == Mode::Cas),
+        u8::from(mode != Mode::Rcas),
     )
 }
 
@@ -420,7 +276,7 @@ impl Pass {
         };
         let heap = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_DEFAULT, ..Default::default() };
         let mut made: Option<ID3D12Resource> = None;
-        // SAFETY: plain creation of a texture; starts in UAV layout so DLSS can
+        // SAFETY: plain creation of a texture; starts in UAV layout so the upscaler can
         // write directly into it before RCAS/CAS sharpens into the title's output.
         let result = unsafe {
             device.CreateCommittedResource(
@@ -447,7 +303,7 @@ impl Pass {
             filter = mode.label(),
             space = if hdr { "linear HDR" } else { "SDR" },
             strength = strength(),
-            "sharpening: {} on DLSS's picture; scratch target made",
+            "sharpening: {} on upscaled picture; scratch target made",
             mode.label(),
         );
         *copy = Some(made.clone());
@@ -469,19 +325,17 @@ fn usable(device: &ID3D12Device, format: DXGI_FORMAT) -> bool {
         && support.Support2.0 & D3D12_FORMAT_SUPPORT2_UAV_TYPED_STORE.0 != 0
 }
 
-/// Prepares our scratch UAV texture for DLSS to write directly into when
+/// Prepares our scratch UAV texture for the upscaler to write directly into when
 /// sharpening is active, avoiding a full-frame CopyTextureRegion and barriers
 /// on the title's output texture. Returns the scratch texture paired with the
 /// captured strength and filter mode so `record_from` always runs with the
 /// exact pipeline validated here.
-pub(crate) fn prepare_dlss_target(output: *mut c_void, hdr: bool) -> Option<(ID3D12Resource, f32, Mode)> {
-    LAST_DLSS.store(crate::frame::current().max(1), Relaxed);
+pub(crate) fn prepare_target(output: *mut c_void, hdr: bool, strength: f32, mode: Mode) -> Option<(ID3D12Resource, f32, Mode)> {
+    LAST_PREPARE.store(crate::frame::current().max(1), Relaxed);
     HDR.store(hdr, Relaxed);
-    let strength = strength();
     if strength <= 0.0 || GIVEN_UP.get().is_some() {
         return None;
     }
-    let mode = mode();
     // SAFETY: the host texture of the title's output, alive through this call.
     let output = unsafe { ID3D12Resource::from_raw_borrowed(&output) }?;
     let host = crate::host::host()?;
@@ -492,7 +346,7 @@ pub(crate) fn prepare_dlss_target(output: *mut c_void, hdr: bool) -> Option<(ID3
     pass.copy(&host.device, &desc, mode, hdr).map(|src| (src, strength, mode))
 }
 
-/// Runs RCAS or CAS sharpening reading directly from `src` (which DLSS just
+/// Runs RCAS or CAS sharpening reading directly from `src` (which the upscaler just
 /// wrote in `LAYOUT_UNORDERED_ACCESS`) and writing into the title's `output`
 /// (already in `LAYOUT_UNORDERED_ACCESS`), with zero full-frame copy.
 pub(crate) fn record_from(
@@ -504,9 +358,8 @@ pub(crate) fn record_from(
     strength: f32,
     mode: Mode,
 ) {
-    if GIVEN_UP.get().is_some() {
-        return;
-    }
+    // Once redirected we must finish this frame even if another request
+    // failed meanwhile. The pipeline was cached during preparation.
     // SAFETY: the host texture of the title's output, alive through this call.
     let Some(output) = (unsafe { ID3D12Resource::from_raw_borrowed(&output) }) else { return };
     let Some(host) = crate::host::host() else { return };
@@ -515,7 +368,7 @@ pub(crate) fn record_from(
     // SAFETY: a live resource.
     let desc = unsafe { output.GetDesc() };
     let (width, height) = (desc.Width as u32, desc.Height);
-    let params = Params { width, height, strength, _pad: 0 };
+    let params = Params { width, height, strength, split: u32::from(mode == Mode::CasSplit) };
     let slot = pass.next.fetch_add(1, Relaxed) % (VIEWS / 2) * 2;
     let cpu = |at: u32| D3D12_CPU_DESCRIPTOR_HANDLE { ptr: pass.cpu + ((slot + at) * pass.step) as usize };
     let read = D3D12_SHADER_RESOURCE_VIEW_DESC {
@@ -533,18 +386,18 @@ pub(crate) fn record_from(
     };
     let [src_to_srv, src_to_uav] = crate::barriers::around(src, FIRST, LAYOUT_UNORDERED_ACCESS, ACCESS_SHADER_RESOURCE);
     let zone_name = match mode {
-        Mode::Rcas => "layer: AMD RCAS sharpening of DLSS's picture",
-        Mode::Cas => "layer: AMD CAS sharpening of DLSS's picture",
+        Mode::Rcas => "layer: AMD RCAS sharpening of upscaled picture",
+        Mode::Cas | Mode::CasSplit => "layer: AMD CAS sharpening of upscaled picture",
     };
     crate::cardzones::own(list, zone_name);
     #[cfg(feature = "diagnostics")]
-    list.note_op(|| format!("{} sharpening (ours): zero-copy sharpen from DLSS scratch into output", mode.label()));
+    list.note_op(|| format!("{} sharpening (ours): zero-copy sharpen from upscaler scratch into output", mode.label()));
     let l = &list.list;
     // SAFETY: an open list; slots of our heap; `src` kept alive on the list and
     // `output` live; our heap, root signature and pipeline live for the process.
     unsafe {
         host.device.CreateShaderResourceView(src, Some(&read), cpu(0));
-        crate::shows::wrote(cpu(0), Some(src), "as sharpener's view of DLSS's direct scratch output");
+        crate::shows::wrote(cpu(0), Some(src), "as sharpener's view of the upscaler's direct scratch output");
         host.device.CreateUnorderedAccessView(output, None::<&ID3D12Resource>, Some(&write), cpu(1));
         crate::shows::wrote(cpu(1), Some(output), "as sharpener's view of the upscaled picture");
         crate::barriers::record_textures(l, &[src_to_srv]);
@@ -564,30 +417,36 @@ pub(crate) fn record_from(
 /// For the settings menu: which sharpener runs, or why none.
 pub fn status() -> String {
     if strength() <= 0.0 {
-        return format!("Off (DLSS filter: {}).", mode().label());
+        return format!("Off (filter: {}).", mode().label());
+    }
+    if crate::dlss::upscaler() == crate::dlss::FSR {
+        return if FSR_CAS_ACTIVE.load(Relaxed) {
+            format!("{} on FSR's picture.", mode().label())
+        } else {
+            "FSR's own sharpening (RCAS).".to_owned()
+        };
     }
     if let Some(why) = GIVEN_UP.get() {
         return format!("{} failed: {why}.", mode().label());
     }
     match crate::dlss::upscaler() {
-        crate::dlss::DLSS if LAST_DLSS.load(Relaxed) != 0 => {
+        crate::dlss::DLSS if LAST_PREPARE.load(Relaxed) != 0 => {
             let space = if HDR.load(Relaxed) { "linear HDR" } else { "SDR" };
             format!("{} on DLSS's picture ({space}).", mode().label())
         }
         crate::dlss::DLSS => format!("{} on DLSS's picture.", mode().label()),
-        crate::dlss::FSR => "FSR's own sharpening (RCAS).".to_owned(),
         _ => "The title's own upscaler is not sharpened.".to_owned(),
     }
 }
 
-/// The report's line (diagnostics builds), once DLSS has evaluated.
+/// The report's line (diagnostics builds), once a target has been prepared.
 #[cfg(feature = "diagnostics")]
 pub(crate) fn report(frames: f64) {
-    if LAST_DLSS.load(Relaxed) == 0 {
+    if LAST_PREPARE.load(Relaxed) == 0 {
         return;
     }
     tracing::debug!(
-        "  sharpening ({} on DLSS's picture) per frame: {:.2} passes; strength {:.2}; since the start {} scratch targets \
+        "  sharpening ({}) per frame: {:.2} passes; strength {:.2}; since the start {} scratch targets \
          made{}",
         mode().label(),
         PASSES.swap(0, Relaxed) as f64 / frames,
@@ -618,6 +477,11 @@ mod tests {
     fn mode_and_strength_round_trip_and_clamp() {
         assert_eq!(Mode::from_u32(0), Mode::Rcas);
         assert_eq!(Mode::from_u32(1), Mode::Cas);
+        assert_eq!(Mode::from_u32(2), Mode::CasSplit);
+        for hdr in [false, true] {
+            assert_eq!(Mode::CasSplit.index(hdr), Mode::Cas.index(hdr));
+            assert_eq!(source(Mode::CasSplit, hdr), source(Mode::Cas, hdr));
+        }
         assert_eq!(Mode::from_u32(99), Mode::Rcas);
         assert_eq!(Mode::Rcas.index(false), 0);
         assert_eq!(Mode::Rcas.index(true), 1);

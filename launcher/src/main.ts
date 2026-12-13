@@ -112,6 +112,7 @@ const TITLE_CASE: Values = {
   xess: 'XeSS',
   rcas: 'RCAS',
   cas: 'CAS',
+  'cas split': 'CAS split',
   off: 'Off',
   on: 'On',
   boost: 'Boost',
@@ -428,8 +429,8 @@ function getFieldDimState(key: string): { disabled: boolean; offHint?: string } 
     }
   }
   if (key === 'upscaler_sharpener') {
-    if (up === 'off' || up === 'fsr' || up === 'xess') {
-      return { disabled: true, offHint: t('Only when Upscaler is set to DLSS or Auto (FSR/XeSS handle sharpening).') }
+    if (up === 'off' || up === 'xess') {
+      return { disabled: true, offHint: t('Select FSR or DLSS to change the filter.') }
     }
     const sharp = settingValue('upscaler_sharpening')
     if (sharp === 'off') {
@@ -1695,7 +1696,7 @@ function renderUpscalingCallout(): string {
         </div>
         <div class="callout-actions">
           ${vendor(hardware) === 'amd' ? `<button type="button" class="btn sm" data-action="radeon-quality"
-            title="${tx('Full textures · 16× anisotropic · FSR Ultra Quality · 0.2 sharpening')}">${tx('Apply FSR Ultra Quality')}</button>` : ''}
+            title="${tx('Full textures · 16× anisotropic · FSR Ultra Quality · CAS 0.5')}">${tx('Apply FSR Ultra Quality')}</button>` : ''}
           <button type="button" class="btn sm primary" data-action="apply-best-preset">${tx('Apply FSR 2× Setup')}</button>
         </div>
       </div>`
@@ -3931,7 +3932,7 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
       Object.assign(pendingSettingWrites, radeonQuality.settings)
       Object.assign(values, radeonQuality.settings)
       void saveConfig().catch(() => undefined)
-      void flushSettingWrites(t('Full textures · 16× anisotropic · FSR Ultra Quality · 0.2 sharpening'))
+      void flushSettingWrites(t('Full textures · 16× anisotropic · FSR Ultra Quality · CAS 0.5'))
       refreshSettingsViewPreservingFocus()
       break
     }

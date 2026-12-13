@@ -377,12 +377,38 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
                 };
             }
             let sharpness = crate::sharpen::strength();
-            d.sharpen = u8::from(sharpness > 0.0);
-            d.sharpness = sharpness;
+            let hdr = ctx_flags & crate::dlss::FFX_HDR != 0;
+            let output = d.resources[OUTPUT];
+            let extent = [output.description.width, output.description.height];
+            // A partial output could expose stale scratch texels along its
+            // border. Keep FSR's own filter for that case or a failed setup.
+            let filter = crate::sharpen::mode();
+            let cas = if filter != crate::sharpen::Mode::Rcas
+                && sharpness > 0.0 && d.upscale == extent
+            {
+                crate::sharpen::prepare_target(output.resource, hdr, sharpness, filter)
+            } else {
+                None
+            };
+            if let Some((src, _, _)) = &cas {
+                list.keep(src);
+                d.resources[OUTPUT] = ffx::resource(src, ffx::STATE_UNORDERED_ACCESS);
+            }
+            d.sharpen = u8::from(cas.is_none() && sharpness > 0.0);
+            d.sharpness = if cas.is_some() { 0.0 } else { sharpness };
             let mut context = runtime.context.lock().unwrap_or_else(|e| e.into_inner());
             // SAFETY: the runtime's context, an open host list and live
             // host resources.
-            result = Some(unsafe { (api.dispatch)(&mut *context, &d.header) });
+            let code = unsafe { (api.dispatch)(&mut *context, &d.header) };
+            drop(context);
+            result = Some(code);
+            if code == ffx::OK {
+                crate::sharpen::FSR_CAS_ACTIVE.store(cas.is_some(), Relaxed);
+                if let Some((src, strength, mode)) = cas {
+                    // Both resources are still UAVs until the transitions below.
+                    crate::sharpen::record_from(list, state, &src, output.resource, hdr, strength, mode);
+                }
+            }
         } else {
             SKIPPED.fetch_add(1, Relaxed);
             static SAID: AtomicBool = AtomicBool::new(false);

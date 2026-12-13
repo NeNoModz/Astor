@@ -404,7 +404,7 @@ const QUERY_PHASE_COUNT: u64 = 0x0001_0004;
 const QUERY_JITTER_OFFSET: u64 = 0x0001_0005;
 const QUERY_GPU_MEMORY: u64 = 0x0001_0008;
 /// `FFX_UPSCALE_ENABLE_*` create flags.
-const FFX_HDR: u32 = 1 << 0;
+pub(crate) const FFX_HDR: u32 = 1 << 0;
 const FFX_DISPLAY_RESOLUTION_MV: u32 = 1 << 1;
 const FFX_MV_JITTERED: u32 = 1 << 2;
 const FFX_DEPTH_INVERTED: u32 = 1 << 3;
@@ -1807,7 +1807,7 @@ pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u
         let planes = [read(desc, 0x19C), read(desc, 0x1A0)];
         let fov = read(desc, 0x1A4);
         let depth_inverted = ctx.flags & FFX_DEPTH_INVERTED != 0;
-        let sharpen_src = crate::sharpen::prepare_dlss_target(out, hdr);
+        let sharpen_src = crate::sharpen::prepare_target(out, hdr, crate::sharpen::strength(), crate::sharpen::mode());
         let dlss_out = sharpen_src.as_ref().map_or(out, |(r, _, _)| {
             list.keep(r);
             r.as_raw()

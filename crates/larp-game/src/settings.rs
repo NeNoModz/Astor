@@ -471,7 +471,7 @@ pub const SETTINGS: &[Setting] = &[
         key: "upscaler_sharpening",
         page: Page::Picture,
         label: "Upscaler sharpening",
-        about: "Sharpening strength for the upscaled picture (off to 1.0): runs AMD RCAS or CAS under DLSS, FSR's own RCAS under FSR, none with the title's own upscaler.",
+        about: "Adjusts edge sharpness after upscaling.",
         target: Target::Sharpening,
         choices: &[
             c("off", 0.0),
@@ -492,10 +492,10 @@ pub const SETTINGS: &[Setting] = &[
     Setting {
         key: "upscaler_sharpener",
         page: Page::Picture,
-        label: "DLSS sharpener",
-        about: "Sharpening filter used with DLSS: AMD RCAS (anti-ringing + denoise, default) or AMD CAS (contrast-adaptive micro-contrast). Switches live.",
+        label: "Sharpening filter",
+        about: "RCAS reduces halos. CAS brings out fine detail.",
         target: Target::Sharpener,
-        choices: &[c("rcas", 0.0), c("cas", 1.0)],
+        choices: &[c("rcas", 0.0), c("cas", 1.0), c("cas split", 2.0)],
         when: When::Now,
         env: Some("LARP_SHARPENER"),
     },

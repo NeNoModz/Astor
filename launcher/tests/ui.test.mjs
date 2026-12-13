@@ -130,6 +130,6 @@ test('Radeon quality uses supported picture choices and preserves frame generati
   const current = { resolution: '2560x1440', frame_generation: 'off', upscaler_mode: 'balanced' }
   assert.deepEqual({ ...current, ...radeonQuality.settings }, {
     resolution: '2560x1440', frame_generation: 'off', upscaler_mode: 'ultra quality',
-    upscaler: 'fsr', upscaler_sharpening: '0.2', texture_detail: 'full',
+    upscaler: 'fsr', upscaler_sharpening: '0.5', upscaler_sharpener: 'cas', texture_detail: 'full',
   })
 })

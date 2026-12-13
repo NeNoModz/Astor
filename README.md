@@ -150,7 +150,7 @@ All five shader/hook toggles default to **On** (leaving the title's look and ful
 ## Radeon image quality
 
 In the Radeon launcher, select **Upscaling → Apply FSR Ultra Quality**, then restart.
-This saves FSR at 77% render scale per axis, sharpening 0.2, full texture detail,
+This saves FSR at 77% render scale per axis, CAS sharpening at 0.5, full texture detail,
 16× anisotropic filtering and an empty launcher mip bias override. It leaves output
 resolution, frame generation, lighting and color settings alone. Record your old
 settings before applying. Ultra Quality renders about 33% more pixels than FSR
@@ -172,6 +172,25 @@ Compare the F9 frame times and VRAM use. Try 8× first if GPU time rises, then
 FSR Quality. If a whole reflection or shadow flashes while stationary, capture a
 short clip with the settings and location. These options target texture shimmer
 and leave comparison samplers and static samplers unchanged.
+
+### Comparing fine detail on FSR
+
+In **Upscaling & Frame Gen** set **Upscaler sharpening** above zero and switch
+**Sharpening filter** between RCAS and CAS. The F10 Picture menu can switch
+them live. Choose **CAS split** for a comparison within the same frame.
+The left half has no added sharpening and the right half uses CAS. Choose
+**CAS** again for the full picture. RCAS uses FSR's built-in filter. CAS uses Astor's contrast-adaptive
+filter on the reconstructed scene. It adjusts brightness within the surrounding
+3×3 range, preserving the center pixel's hue and leaving isolated peaks alone.
+The same CAS filter is available on DLSS. Existing RCAS settings stay unchanged.
+
+For a fair comparison, keep render scale fixed and look at lettering, road
+markings and distant foliage first while stationary and then during a slow pan.
+CAS adds a compute pass and a reusable output-sized texture. It replaces FSR
+sharpening for the frame. If the output size doesn't match or the pass can't
+be prepared, FSR retains its own filter. The F10 status shows the active path.
+Reduce strength if texture noise becomes distracting. Sharpening cannot repair
+missing geometry or incorrect motion vectors.
 
 ### Texture reuse while driving
 

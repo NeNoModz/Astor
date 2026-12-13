@@ -14,7 +14,8 @@ permissions:
 
 concurrency:
   group: windows-portable-${{ github.ref }}
-  cancel-in-progress: true
+  # Keep the previous build available for in-game comparisons.
+  cancel-in-progress: false
 
 jobs:
   portable:

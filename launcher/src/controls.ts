@@ -6,7 +6,7 @@ export const radeonQuality = {
   settings: {
     upscaler: 'fsr',
     upscaler_mode: 'ultra quality',
-    upscaler_sharpening: '0.2',
+    upscaler_sharpening: '0.5', upscaler_sharpener: 'cas',
     texture_detail: 'full',
   },
 } as const
@@ -512,6 +512,7 @@ export const upscalingTabFields: string[] = [
   'upscaler_mode',
   'ray_reconstruction',
   'upscaler_sharpening',
+  'upscaler_sharpener',
   'frame_generation',
   'frame_generator',
   'useMfgUnlocker',
@@ -526,7 +527,6 @@ export const gameTabPathKeys: (keyof Paths)[] = ['gameDir', 'larpExe', 'dataDir'
 export const advancedEngineFields: string[] = [
   'dlssPreset',
   'dlssInt8',
-  'upscaler_sharpener',
   'asyncCompute',
   'prepareMode',
   'lazyPipelines',
@@ -624,6 +624,7 @@ export const segmentedTitleControls: Record<string, SegmentedOption[]> = {
   upscaler_sharpener: [
     { value: 'default', label: 'RCAS', matches: ['default', 'rcas'] },
     { value: 'cas', label: 'CAS' },
+    { value: 'cas split', label: 'CAS split' },
   ],
   frame_generation: [
     { value: 'default', label: 'Off', matches: ['default', 'off'] },
