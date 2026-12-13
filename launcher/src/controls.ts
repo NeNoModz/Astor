@@ -1,5 +1,16 @@
 import type { Definition, LaunchOptions, PathCheckState, Paths, ProcessKind, SettingsTab } from './types'
 
+// Keep frame generation, resolution and the game's lighting settings independent.
+export const radeonQuality = {
+  launch: { textureFiltering: '16x', mipBias: null } satisfies Partial<LaunchOptions>,
+  settings: {
+    upscaler: 'fsr',
+    upscaler_mode: 'ultra quality',
+    upscaler_sharpening: '0.2',
+    texture_detail: 'full',
+  },
+} as const
+
 const requiredPaths: Record<ProcessKind, (keyof Paths)[]> = {
   play: ['gameDir', 'larpExe', 'dataDir', 'cacheDir'],
   shaders: ['gameDir', 'larpExe', 'cacheDir'],
@@ -272,6 +283,18 @@ export const launchFields: LaunchFieldMeta[] = [
     ],
   },
   {
+    key: 'textureFiltering',
+    label: 'Texture filtering',
+    description: 'Reduce shimmer on repeating textures. Higher filtering improves angled surfaces but can cost FPS. Restart to apply.',
+    control: 'select',
+    choices: [
+      ['game', 'Game default'],
+      ['stable', 'Stable · Keep existing filtering'],
+      ['8x', 'Balanced · 8× anisotropic'],
+      ['16x', 'Quality · 16× anisotropic'],
+    ],
+  },
+  {
     key: 'mipBias',
     label: 'Texture Mip Bias',
     description: 'Lower values sharpen textures but may cause shimmer.',
@@ -509,6 +532,7 @@ export const advancedEngineFields: string[] = [
   'lazyPipelines',
   'gpuCrashDiagnostics',
   'subrenderWorkers',
+  'textureFiltering',
   'mipBias',
   'streamBudget',
   'cardBudget',

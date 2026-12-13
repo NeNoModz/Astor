@@ -1,0 +1,48 @@
+name: Build Astor for Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**/*.md'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/assets/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-portable-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  portable:
+    runs-on: windows-2025
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install pnpm
+        run: npm install --global pnpm@11.21.0
+      - name: Install repository Rust toolchain
+        run: rustup toolchain install --profile minimal
+      - name: Build and verify portable runtime, launcher and shaders
+        run: .\scripts\build-release.ps1 -SkipInstaller
+      - name: Upload portable ZIP and checksums
+        uses: actions/upload-artifact@v4
+        with:
+          name: Astor-Windows-x64-${{ github.run_number }}
+          path: |
+            dist/*.zip
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

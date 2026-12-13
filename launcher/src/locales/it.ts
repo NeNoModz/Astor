@@ -1,4 +1,12 @@
 export default {
+  "Texture filtering": "Filtro texture",
+  "Reduce shimmer on repeating textures. Higher filtering improves angled surfaces but can cost FPS. Restart to apply.": "Riduce lo sfarfallio delle texture ripetute. Un filtro più forte può ridurre gli FPS. Riavvia il gioco.",
+  "Game default": "Predefinito del gioco",
+  "Stable · Keep existing filtering": "Stabile · Mantieni filtro",
+  "Balanced · 8× anisotropic": "Bilanciato · Anisotropico 8×",
+  "Quality · 16× anisotropic": "Qualità · Anisotropico 16×",
+  "Apply FSR Ultra Quality": "Applica FSR Qualità ultra",
+  "Full textures · 16× anisotropic · FSR Ultra Quality · 0.2 sharpening": "Texture complete · Anisotropico 16× · FSR Qualità ultra · Nitidezza 0,2",
   "Aircraft Pitch Forward": "Picchiata",
   "Lower the nose. Bind both pitch directions to use forward/back for throttle.": "Abbassa il muso. Assegna entrambi i comandi di beccheggio per regolare la spinta con i tasti avanti e indietro.",
   "Aircraft Pitch Back": "Cabrata",

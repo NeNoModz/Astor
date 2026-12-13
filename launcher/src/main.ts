@@ -10,6 +10,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { open } from '@tauri-apps/plugin-dialog'
 import {
   advancedEngineFields,
+  radeonQuality,
   allowsNative,
   renderDimensions,
   advancedGroup,
@@ -1693,6 +1694,8 @@ function renderUpscalingCallout(): string {
           </p>
         </div>
         <div class="callout-actions">
+          ${vendor(hardware) === 'amd' ? `<button type="button" class="btn sm" data-action="radeon-quality"
+            title="${tx('Full textures · 16× anisotropic · FSR Ultra Quality · 0.2 sharpening')}">${tx('Apply FSR Ultra Quality')}</button>` : ''}
           <button type="button" class="btn sm primary" data-action="apply-best-preset">${tx('Apply FSR 2× Setup')}</button>
         </div>
       </div>`
@@ -3917,6 +3920,19 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
         inp.focus()
       }
       drawSettingsTabContent()
+      break
+    }
+    case 'radeon-quality': {
+      if (!config.paths.dataDir) {
+        reportSaveFailure(t('Configure Data Directory in Settings → Game & Paths to save settings.ini.'))
+        break
+      }
+      Object.assign(config.launch, radeonQuality.launch)
+      Object.assign(pendingSettingWrites, radeonQuality.settings)
+      Object.assign(values, radeonQuality.settings)
+      void saveConfig().catch(() => undefined)
+      void flushSettingWrites(t('Full textures · 16× anisotropic · FSR Ultra Quality · 0.2 sharpening'))
+      refreshSettingsViewPreservingFocus()
       break
     }
     case 'apply-best-preset':

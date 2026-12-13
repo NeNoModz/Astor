@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
 import test from 'node:test'
 import {
-  fovSlider, fovSetting, graphicsTabFields, automaticSwitchOptions, isBinarySwitchDef, launchFields, pathsReady,
+  fovSlider, fovSetting, graphicsTabFields, automaticSwitchOptions, isBinarySwitchDef, launchFields, pathsReady, radeonQuality,
   segmentedTitleControls, titleSwitchOff,
 } from '../src/controls.ts'
 import { setLanguage, t } from '../src/i18n.ts'
@@ -121,4 +121,15 @@ test('first-person FOV includes default and every angle in both slider direction
   assert.equal(fovSlider(choices, '120', 'Default').pct, 100)
   assert.equal(fovSlider(choices, 'invalid', 'Default').index, 0)
   assert.equal(fovSetting(choices, 52), 'default')
+})
+
+test('Radeon quality uses supported picture choices and preserves frame generation', () => {
+  const field = launchFields.find(f => f.key === 'textureFiltering')
+  assert.deepEqual(field.choices.map(([key]) => key), ['game', 'stable', '8x', '16x'])
+  assert.deepEqual(radeonQuality.launch, { textureFiltering: '16x', mipBias: null })
+  const current = { resolution: '2560x1440', frame_generation: 'off', upscaler_mode: 'balanced' }
+  assert.deepEqual({ ...current, ...radeonQuality.settings }, {
+    resolution: '2560x1440', frame_generation: 'off', upscaler_mode: 'ultra quality',
+    upscaler: 'fsr', upscaler_sharpening: '0.2', texture_detail: 'full',
+  })
 })

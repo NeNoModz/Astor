@@ -1,4 +1,12 @@
 export default {
+  "Texture filtering": "Doku filtreleme",
+  "Reduce shimmer on repeating textures. Higher filtering improves angled surfaces but can cost FPS. Restart to apply.": "Tekrarlanan dokulardaki titreşimi azaltır. Daha güçlü filtreleme FPS değerini düşürebilir. Oyunu yeniden başlatın.",
+  "Game default": "Oyun varsayılanı",
+  "Stable · Keep existing filtering": "Kararlı · Filtreyi koru",
+  "Balanced · 8× anisotropic": "Dengeli · 8× anizotropik",
+  "Quality · 16× anisotropic": "Kalite · 16× anizotropik",
+  "Apply FSR Ultra Quality": "FSR Ultra Kalite uygula",
+  "Full textures · 16× anisotropic · FSR Ultra Quality · 0.2 sharpening": "Tam dokular · 16× anizotropik · FSR Ultra Kalite · Keskinlik 0,2",
   "Aircraft Pitch Forward": "Burnu aşağı indir",
   "Lower the nose. Bind both pitch directions to use forward/back for throttle.": "Burnu aşağı indirir. İleri ve geri tuşlarıyla gazı ayarlamak için her iki yunuslama yönüne de tuş atayın.",
   "Aircraft Pitch Back": "Burnu yukarı kaldır",

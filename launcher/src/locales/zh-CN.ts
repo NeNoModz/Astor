@@ -1,5 +1,13 @@
 // Simplified Chinese launcher translations — originally contributed by @megumiss (PR #137).
 export default {
+  "Texture filtering": "纹理过滤",
+  "Reduce shimmer on repeating textures. Higher filtering improves angled surfaces but can cost FPS. Restart to apply.": "减少重复纹理的闪烁。更高的过滤等级可能降低帧率。重启游戏后生效。",
+  "Game default": "游戏默认",
+  "Stable · Keep existing filtering": "稳定 · 保留现有过滤",
+  "Balanced · 8× anisotropic": "均衡 · 8× 各向异性",
+  "Quality · 16× anisotropic": "质量 · 16× 各向异性",
+  "Apply FSR Ultra Quality": "应用 FSR 超高质量",
+  "Full textures · 16× anisotropic · FSR Ultra Quality · 0.2 sharpening": "完整纹理 · 16× 各向异性 · FSR 超高质量 · 锐化 0.2",
   "Aircraft Pitch Forward": "机头下俯",
   "Lower the nose. Bind both pitch directions to use forward/back for throttle.": "压低机头。为两个俯仰方向都绑定按键后，即可用前进和后退键控制油门。",
   "Aircraft Pitch Back": "机头上仰",

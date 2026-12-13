@@ -147,6 +147,32 @@ In **Settings → Graphics → Post-Processing & Screen Effects** (also in `sett
 
 All five shader/hook toggles default to **On** (leaving the title's look and full shader cache untouched until toggled off).
 
+## Radeon image quality
+
+In the Radeon launcher, select **Upscaling → Apply FSR Ultra Quality**, then restart.
+This saves FSR at 77% render scale per axis, sharpening 0.2, full texture detail,
+16× anisotropic filtering and an empty launcher mip bias override. It leaves output
+resolution, frame generation, lighting and color settings alone. Record your old
+settings before applying. Ultra Quality renders about 33% more pixels than FSR
+Quality at the same output size, but fewer than Native. If you already use Native
+and have GPU headroom, keep Native and change only the filtering.
+
+**Advanced → Engine & Performance Tuning → Texture filtering** also works independently.
+Direct launches can use `LARP_TEXTURE_FILTERING=stable`, `8x` or `16x`. Restart after changes.
+
+- **Game default** leaves the existing sampler policy intact.
+- **Stable** limits final mip bias to −0.5 or higher for repeating trilinear and
+  anisotropic surfaces with at least one mip interval. This can soften fine detail.
+- **Balanced** and **Quality** add at least 8× or 16× anisotropic filtering on
+  those surfaces. Higher filtering can cost GPU time and texture bandwidth.
+
+For a comparison, repeat a slow pan along a road with distant markings after
+shaders have warmed up. Keep time of day, resolution and frame generation fixed.
+Compare the F9 frame times and VRAM use. Try 8× first if GPU time rises, then
+FSR Quality. If a whole reflection or shadow flashes while stationary, capture a
+short clip with the settings and location. These options target texture shimmer
+and leave comparison samplers and static samplers unchanged.
+
 ## Performance
 
 Measured on an **RTX 3070 8 GB** + **Ryzen 5 7600 (6C/12T)**, Xbox Series S preset, **1920×1080**, **DLSS Quality (Preset K)**, **Hardware Ray Tracing ON**, **Native / Frame Generation OFF**, 8 subrender workers, warm caches:

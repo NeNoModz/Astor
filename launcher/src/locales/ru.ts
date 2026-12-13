@@ -1,5 +1,13 @@
 // English keys are also the fallback strings used by the launcher.
 export default {
+  "Texture filtering": "Фильтрация текстур",
+  "Reduce shimmer on repeating textures. Higher filtering improves angled surfaces but can cost FPS. Restart to apply.": "Снижает мерцание повторяющихся текстур. Усиленная фильтрация может снизить FPS. Перезапустите игру.",
+  "Game default": "Как в игре",
+  "Stable · Keep existing filtering": "Стабильность · Текущий фильтр",
+  "Balanced · 8× anisotropic": "Баланс · Анизотропная 8×",
+  "Quality · 16× anisotropic": "Качество · Анизотропная 16×",
+  "Apply FSR Ultra Quality": "Применить FSR Ультракачество",
+  "Full textures · 16× anisotropic · FSR Ultra Quality · 0.2 sharpening": "Полные текстуры · Анизотропная 16× · FSR Ультракачество · Резкость 0,2",
   "Aircraft Pitch Forward": "Опустить нос",
   "Lower the nose. Bind both pitch directions to use forward/back for throttle.": "Опускает нос. Назначьте обе клавиши тангажа, чтобы управлять тягой клавишами движения вперёд и назад.",
   "Aircraft Pitch Back": "Поднять нос",

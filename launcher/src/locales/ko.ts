@@ -1,6 +1,14 @@
 // Full Korean (ko) launcher translations for VODKA.
 // English source text is the fallback and the lookup key. Keep numbered placeholders ({0}, {1}, ...) intact.
 export default {
+  "Texture filtering": "텍스처 필터링",
+  "Reduce shimmer on repeating textures. Higher filtering improves angled surfaces but can cost FPS. Restart to apply.": "반복 텍스처의 깜박임을 줄입니다. 필터링을 높이면 FPS가 낮아질 수 있습니다. 게임을 다시 시작하세요.",
+  "Game default": "게임 기본값",
+  "Stable · Keep existing filtering": "안정 · 현재 필터 유지",
+  "Balanced · 8× anisotropic": "균형 · 8× 이방성",
+  "Quality · 16× anisotropic": "품질 · 16× 이방성",
+  "Apply FSR Ultra Quality": "FSR 울트라 품질 적용",
+  "Full textures · 16× anisotropic · FSR Ultra Quality · 0.2 sharpening": "최대 텍스처 · 16× 이방성 · FSR 울트라 품질 · 선명도 0.2",
   "Aircraft Pitch Forward": "기수 내리기",
   "Lower the nose. Bind both pitch directions to use forward/back for throttle.": "기수를 내립니다. 두 피치 방향에 모두 키를 지정하면 전진과 후진 키로 추력을 조절합니다.",
   "Aircraft Pitch Back": "기수 올리기",

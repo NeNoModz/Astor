@@ -1,3 +1,6 @@
+//! `LARP_TEXTURE_FILTERING` optionally limits excessive negative bias after
+//! the bias override and raises anisotropy on tiled textures only.
+//!
 //! `LARP_MIP_BIAS`: an opt-in texture LOD bias added to the samplers the title
 //! makes (`CreateSampler` and `CreateSamplerX`), off by default. Unset or
 //! empty: the title's own bias, the descriptor untouched.
@@ -210,15 +213,69 @@ pub(crate) fn adjust_console(words: &[u32; 27]) -> D3D12_SAMPLER_DESC {
     adjust(crate::sampler::console(words))
 }
 
-/// The sampler the title made, with the switch's offset on its bias. Off (the
-/// default): `desc` as it came, at the cost of one `OnceLock` read.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Filtering {
+    Game,
+    Stable,
+    Balanced,
+    Quality,
+}
+
+impl Filtering {
+    fn configured() -> Self {
+        static FILTERING: OnceLock<Filtering> = OnceLock::new();
+        *FILTERING.get_or_init(|| {
+            let profile = match std::env::var("LARP_TEXTURE_FILTERING").as_deref() {
+                Ok("stable") => Self::Stable,
+                Ok("8x") => Self::Balanced,
+                Ok("16x") => Self::Quality,
+                _ => Self::Game,
+            };
+            if profile != Self::Game {
+                tracing::info!("LARP_TEXTURE_FILTERING: {profile:?}");
+            }
+            profile
+        })
+    }
+
+    fn tune(self, mut d: D3D12_SAMPLER_DESC) -> D3D12_SAMPLER_DESC {
+        // Repeating UVs are a heuristic for surface materials. Avoid clamped
+        // screen buffers, shadow/reduction filters and discrete mip selection.
+        if self == Self::Game
+            || d.AddressU != D3D12_TEXTURE_ADDRESS_MODE_WRAP
+            || d.AddressV != D3D12_TEXTURE_ADDRESS_MODE_WRAP
+            || d.ComparisonFunc != D3D12_COMPARISON_FUNC_NEVER
+            || (d.Filter != D3D12_FILTER_MIN_MAG_MIP_LINEAR && d.Filter != D3D12_FILTER_ANISOTROPIC)
+            || d.MaxLOD - d.MinLOD < 1.0
+            || !d.MipLODBias.is_finite()
+        {
+            return d;
+        }
+        // Bound the final bias, independent of when the upscaler first runs.
+        d.MipLODBias = d.MipLODBias.max(-0.5);
+        let samples = match self {
+            Self::Balanced => 8,
+            Self::Quality => 16,
+            _ => return d,
+        };
+        d.MaxAnisotropy = if d.Filter == D3D12_FILTER_ANISOTROPIC {
+            d.MaxAnisotropy.max(samples).min(16)
+        } else {
+            samples
+        };
+        d.Filter = D3D12_FILTER_ANISOTROPIC;
+        d
+    }
+}
 pub(crate) fn adjust(desc: D3D12_SAMPLER_DESC) -> D3D12_SAMPLER_DESC {
     let mode = mode();
+    let filtering = Filtering::configured();
     if mode == Mode::Off {
-        return desc;
+        return filtering.tune(desc);
     }
     let ratio = render_ratio();
     let (out, verdict) = apply(desc, offset(mode, ratio));
+    let out = filtering.tune(out);
     if SUMMARISED.load(Relaxed) {
         return out;
     }
@@ -254,6 +311,50 @@ mod tests {
         w[10] = 1000.0f32.to_bits();
         words(&mut w);
         crate::sampler::console(&w)
+    }
+
+    #[test]
+    fn surface_filtering_limits_combined_bias_without_downgrading_anisotropy() {
+        let surface = desc(|w| {
+            w[6] = 1;
+            w[7] = 1;
+            w[11] = (-0.25f32).to_bits();
+        });
+        let (biased, _) = apply(surface, -1.0);
+        assert_eq!(Filtering::Game.tune(biased), biased);
+        let stable = Filtering::Stable.tune(biased);
+        assert_eq!(stable.MipLODBias, -0.5);
+        assert_eq!(stable.Filter, surface.Filter);
+        let balanced = Filtering::Balanced.tune(surface);
+        assert_eq!(balanced.Filter, D3D12_FILTER_ANISOTROPIC);
+        assert_eq!(balanced.MaxAnisotropy, 8);
+        assert_eq!(balanced.MipLODBias, -0.25);
+        let quality = Filtering::Quality.tune(balanced);
+        assert_eq!(quality.MaxAnisotropy, 16);
+        assert_eq!(Filtering::Balanced.tune(quality), quality);
+    }
+
+    #[test]
+    fn unrelated_samplers_are_untouched() {
+        for (index, value) in [
+            (6, 3),
+            (7, 3),
+            (16, 2),
+            (5, 1),
+            (5, 2),
+            (3, 0),
+            (3, 1),
+            (1, 0),
+            (10, 0),
+        ] {
+            let original = desc(|w| {
+                w[6] = 1;
+                w[7] = 1;
+                w[11] = (-2.0f32).to_bits();
+                w[index] = value;
+            });
+            assert_eq!(Filtering::Quality.tune(original), original);
+        }
     }
 
     #[test]

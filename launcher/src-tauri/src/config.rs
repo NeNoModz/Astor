@@ -89,6 +89,7 @@ pub struct LaunchOptions {
     pub dlss_preset: String,
     pub dlss_int8: String,
     pub rt: String,
+    pub texture_filtering: String,
     pub mip_bias: Option<f32>,
     pub subrender_workers: u8,
     pub lazy_pipelines: bool,
@@ -129,6 +130,7 @@ impl Default for LaunchOptions {
             dlss_preset: DEFAULT.into(),
             dlss_int8: "off".into(),
             rt: "hardware".into(),
+            texture_filtering: "game".into(),
             mip_bias: None,
             subrender_workers: 8,
             lazy_pipelines: false,
@@ -378,6 +380,10 @@ impl Config {
         ensure!(
             SUPPORTED_GAME_LANGUAGES.contains(&options.game_language.as_str()),
             "Choose a supported game language"
+        );
+        ensure!(
+            matches!(options.texture_filtering.as_str(), "game" | "stable" | "8x" | "16x"),
+            "Choose a supported texture filtering mode"
         );
         ensure!(
             options.mip_bias.is_none_or(f32::is_finite),

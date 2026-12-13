@@ -1,4 +1,12 @@
 export default {
+  "Texture filtering": "ترشيح الخامات",
+  "Reduce shimmer on repeating textures. Higher filtering improves angled surfaces but can cost FPS. Restart to apply.": "يقلل وميض الخامات المتكررة. قد ينخفض معدل الإطارات عند زيادة الترشيح. أعد تشغيل اللعبة.",
+  "Game default": "إعداد اللعبة الافتراضي",
+  "Stable · Keep existing filtering": "ثابت · إبقاء الترشيح الحالي",
+  "Balanced · 8× anisotropic": "متوازن · ترشيح متباين الخواص 8×",
+  "Quality · 16× anisotropic": "جودة · ترشيح متباين الخواص 16×",
+  "Apply FSR Ultra Quality": "تطبيق جودة FSR الفائقة",
+  "Full textures · 16× anisotropic · FSR Ultra Quality · 0.2 sharpening": "خامات كاملة · ترشيح متباين الخواص 16× · جودة FSR الفائقة · حدة 0.2",
   "Aircraft Pitch Forward": "خفض مقدمة الطائرة",
   "Lower the nose. Bind both pitch directions to use forward/back for throttle.": "اخفض مقدمة الطائرة. عيّن مفتاحين للتحكم في الميل لاستخدام مفتاحي التقدم والتراجع للتحكم في الدفع.",
   "Aircraft Pitch Back": "رفع مقدمة الطائرة",
