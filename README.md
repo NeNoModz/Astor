@@ -173,6 +173,23 @@ FSR Quality. If a whole reflection or shadow flashes while stationary, capture a
 short clip with the settings and location. These options target texture shimmer
 and leave comparison samplers and static samplers unchanged.
 
+### Sunlight and shadow stability
+
+Astor uses integer tile flags for three shadow and raster classifiers by default
+on Radeon. If sunlight disappears or square patches flash, compare the same
+scene after launching with `LARP_CLASSIFIER_UINT=0`. Other GPUs keep their
+previous default. The shader optimizer also removes negated branch conditions
+that have caused incorrect direct lighting on the RX 7800 XT.
+
+Astor prioritizes named shadow pipelines during preparation and treats their
+draws as lasting because a missed caster can leave a gap in a cached shadow.
+This can increase startup work or cause a hitch the first time an area loads.
+Set `LARP_SHADOW_WAIT=0` before starting the launcher to compare the previous
+scheduling behavior. Change one option at a time and restart between runs.
+
+These changes draw on [vodka-rdna’s lighting work](https://github.com/VGLALALA/vodka-rdna/commit/6b35050)
+and [shadow scheduling work](https://github.com/VGLALALA/vodka-rdna/commit/35afbfb).
+
 ## Performance
 
 Measured on an **RTX 3070 8 GB** + **Ryzen 5 7600 (6C/12T)**, Xbox Series S preset, **1920×1080**, **DLSS Quality (Preset K)**, **Hardware Ray Tracing ON**, **Native / Frame Generation OFF**, 8 subrender workers, warm caches:

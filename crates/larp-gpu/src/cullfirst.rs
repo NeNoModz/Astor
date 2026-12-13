@@ -56,10 +56,20 @@ pub(crate) fn in_chain(name: &str) -> bool {
         || n == "CS_Visibility"
 }
 
-/// Whether a `stage` shader with `container` is part of the culling chain
-/// (compute and pixel programs only, as DILIH).
-pub(crate) fn of_container(stage: &str, container: &[u8]) -> bool {
-    matches!(stage, "compute" | "pixel") && program_name(container).is_some_and(in_chain)
+/// Classify once per unique container. Compute pipelines already have
+/// lasting outputs. Ignore group names such as Shadow:PS_Tonemap.
+pub(crate) fn roles(stage: &str, container: &[u8]) -> (bool, bool) {
+    let Some(name) = program_name(container) else { return (false, false) };
+    let cull = matches!(stage, "compute" | "pixel") && in_chain(name);
+    let shadow = stage != "compute" && bare(name).contains("Shadow");
+    (cull, shadow)
+}
+
+/// Cached cascades can retain a missing caster for many frames. Based on
+/// SousaTrashBin/larp 908203b via vodka-rdna 35afbfb.
+pub(crate) fn shadow_wait() -> bool {
+    static WAIT: OnceLock<bool> = OnceLock::new();
+    *WAIT.get_or_init(|| crate::enabled_by_default("LARP_SHADOW_WAIT"))
 }
 
 /// `LARP_CULL_FIRST` (on by default).
@@ -106,7 +116,17 @@ mod tests {
         for n in ["CS_LodBlend", "CS_RaytracingResolve", "PS_Visibility2", "CS_Tonemap_0123abcd"] {
             assert!(!in_chain(n), "{n}");
         }
-        assert!(of_container("compute", b"a:CS_Tree_BatchCull_0123abcd_Wrapped"));
-        assert!(!of_container("vertex", b"a:CS_Tree_BatchCull_0123abcd_Wrapped"));
+        let cull = b"a:CS_Tree_BatchCull_0123abcd_Wrapped";
+        assert_eq!(roles("compute", cull), (true, false));
+        assert_eq!(roles("vertex", cull), (false, false));
+    }
+
+    #[test]
+    fn cached_shadow_draws_are_distinct_from_culling_and_regular_geometry() {
+        assert_eq!(roles("mesh", b"g:MS_VS_CascadeShadows_draw_12345678_Wrapped"), (false, true));
+        assert_eq!(roles("pixel", b"PS_LocalShadow_Wrapped"), (false, true));
+        assert_eq!(roles("pixel", b"Shadow:PS_Tonemap_Wrapped"), (false, false));
+        assert_eq!(roles("compute", b"CS_Shadow_Wrapped"), (false, false));
+        assert_eq!(roles("vertex", b"no name"), (false, false));
     }
 }

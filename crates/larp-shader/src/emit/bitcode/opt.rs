@@ -687,6 +687,7 @@ impl Module {
                     changed |= self.simplify_select_trees();
                     changed |= self.narrow_guarded_selects();
                     changed |= self.prune();
+                    changed |= self.fold_branch_negations();
                     let reached = if passes & DEAD != 0 {
                         let effects = self.effects();
                         Some(self.drop_dead_insts(&effects))
@@ -1024,6 +1025,28 @@ impl Module {
             idom,
             depth,
         }
+    }
+
+    /// Keep explicit i1 negations out of branch predicates. The Radeon compiler
+    /// can miscompile the negated shadow tile test (larp-amd 5414ec2, reported
+    /// on RX 7800 XT). Swapping successors preserves the CFG and all phi edges.
+    fn fold_branch_negations(&mut self) -> bool {
+        let mut changed = false;
+        for index in 0..self.blocks.len() {
+            let Some(Term::CondBr(mut test, mut yes, mut no)) = self.blocks[index].term else {
+                continue;
+            };
+            if yes == no {
+                continue;
+            }
+            while let Some(inner) = self.bool_not(test) {
+                std::mem::swap(&mut yes, &mut no);
+                test = inner;
+                changed = true;
+            }
+            self.blocks[index].term = Some(Term::CondBr(test, yes, no));
+        }
+        changed
     }
 
     fn bool_not(&self, v: V) -> Option<V> {
@@ -8072,6 +8095,33 @@ impl Module {
 mod tests {
     use super::*;
     use crate::emit::shader::Shader;
+
+    #[test]
+    fn branch_negation_swaps_only_the_successors_for_odd_parity() {
+        for depth in 0..=3 {
+            let mut m = Module::default();
+            let entry = m.new_block();
+            let left = m.new_block();
+            let right = m.new_block();
+            let ty = m.int(32);
+            let ptr = m.global("flags", ty, 3);
+            let flags = m.load(entry, ptr);
+            let zero = m.i32(0);
+            let cond = m.cmp(entry, pred::NE, flags, zero);
+            let one = m.bool(true);
+            let mut test = cond;
+            for i in 0..depth {
+                let (a, b) = if i % 2 == 0 { (test, one) } else { (one, test) };
+                test = m.bin(entry, Bin::Xor, a, b);
+            }
+            m.terminate(entry, Term::CondBr(test, left, right));
+            assert_eq!(m.fold_branch_negations(), depth != 0);
+            let Some(Term::CondBr(actual, yes, no)) = m.blocks[entry].term else { panic!() };
+            assert_eq!(actual, cond);
+            assert_eq!((yes, no), if depth % 2 == 0 { (left, right) } else { (right, left) });
+            assert!(!m.fold_branch_negations());
+        }
+    }
 
     fn instruction(m: &Module, v: V) -> &Op {
         let V::Inst(i) = v else {

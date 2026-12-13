@@ -315,7 +315,7 @@ impl Pending {
             TIER_NONE
         } else if shaders
             .iter()
-            .any(|s| s.cull || crate::draw::BAKE_PIXEL_SHADERS.contains(&s.hash.as_str()))
+            .any(|s| s.cull || s.shadow || crate::draw::BAKE_PIXEL_SHADERS.contains(&s.hash.as_str()))
         {
             TIER_DRAWN
         } else if graphics
@@ -588,7 +588,10 @@ impl Pending {
     /// decoration bake draws its characters' skin once, while it loads.
     fn lasting(&self) -> bool {
         self.computes()
-            || self.shaders.iter().any(|s| crate::draw::BAKE_PIXEL_SHADERS.contains(&s.hash.as_str()))
+            // A cascade may be reused long after the frame that populated it.
+            || self.shaders.iter().any(|s| {
+                s.shadow || crate::draw::BAKE_PIXEL_SHADERS.contains(&s.hash.as_str())
+            })
     }
 
     /// Graphics state of this pipeline, following `base` for quad-mask
@@ -2821,21 +2824,34 @@ mod tests {
         assert_eq!(effective_compile_slots(0, Some(0)), 1);
     }
 
+    fn test_stage(stage: &'static str, shadow: bool) -> Arc<Shader> {
+        Arc::new(Shader {
+            stage,
+            hash: stage.to_owned(),
+            cull: false,
+            shadow,
+            container: Vec::new(),
+            builder_spilled: OnceLock::new(),
+            compile_started: Default::default(),
+            translated: OnceLock::new(),
+            unreplaced: OnceLock::new(),
+            quad: OnceLock::new(),
+        })
+    }
+
+    #[test]
+    fn shadow_casters_are_preloaded_and_their_quad_variants_are_lasting() {
+        let caster = Arc::new(Pending::new(vec![test_stage("vertex", true)], None));
+        assert_eq!(caster.preload_tier(), TIER_DRAWN);
+        assert!(caster.lasting());
+        assert!(Pending::quad_of(&caster).lasting());
+        let ordinary = Pending::new(vec![test_stage("vertex", false)], None);
+        assert!(!ordinary.lasting());
+    }
+
     #[test]
     fn queue_tracks_each_shared_shader_once_and_quad_pixels_separately() {
-        let shader = |stage: &'static str| {
-            Arc::new(Shader {
-                stage,
-                hash: stage.to_owned(),
-                cull: false,
-                container: Vec::new(),
-                builder_spilled: OnceLock::new(),
-                compile_started: Default::default(),
-                translated: OnceLock::new(),
-                unreplaced: OnceLock::new(),
-                quad: OnceLock::new(),
-            })
-        };
+        let shader = |stage| test_stage(stage, false);
         let vertex = shader("vertex");
         let pixel = shader("pixel");
         let base = Arc::new(Pending::new(vec![vertex, pixel.clone()], None));

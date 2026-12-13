@@ -394,19 +394,26 @@ fn lowering_of(h: u64) -> Lowering {
         exchanged_adds: EXCHANGED_ADDS.contains(&h),
         bounded_scalar_reads: BOUNDED_SCALAR_READS.contains(&h),
         // The shadow and raster classifiers access packed tile flags through R32_UINT.
-        // Off by default (LARP_CLASSIFIER_UINT=1 turns it back on): with it on the
-        // tiled shadows broke on the RTX 5060 (the scene lost most of its shadows).
-        uint_buffer: (classifier_uint()
-            && matches!(h, 0x9991e29feaa26e3e | 0x67353810417f6c19 | 0x4e9b58cc637d9272))
+        // Test the hash first so only the three classifiers consult the adapter.
+        uint_buffer: (matches!(h, 0x9991e29feaa26e3e | 0x67353810417f6c19 | 0x4e9b58cc637d9272)
+            && classifier_uint())
             .then_some((4, 480)),
     }
 }
 
-/// Whether the classifiers' packed tile flags are typed R32_UINT
-/// (`LARP_CLASSIFIER_UINT`): off unless asked, see [`lowering_of`].
+/// Preserve packed bits on Radeon (vodka-rdna 6b35050). RTX 5060 needs
+/// the original float path. Only cache the override: the adapter may be
+/// unknown when the translator is first queried.
 fn classifier_uint() -> bool {
-    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("LARP_CLASSIFIER_UINT").is_some())
+    static OVERRIDE: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
+    OVERRIDE.get_or_init(|| {
+        std::env::var("LARP_CLASSIFIER_UINT").ok().map(|v| classifier_override(&v))
+    }).unwrap_or_else(super::host_is_amd)
+}
+
+fn classifier_override(value: &str) -> bool {
+    let value = value.trim();
+    value != "0" && !value.eq_ignore_ascii_case("off")
 }
 
 thread_local! {
@@ -687,6 +694,14 @@ mod loops_open_tests {
 
     /// CS_TV_Tiled, the water program the cautious guard was written for.
     const WATER: u64 = 0x5dc3b25986622949;
+
+    #[test]
+    fn classifier_override_can_disable_integer_flags() {
+        assert!(!classifier_override("0"));
+        assert!(!classifier_override(" OFF "));
+        assert!(classifier_override("1"));
+        assert!(classifier_override("on"));
+    }
 
     #[test]
     fn the_table_holds_the_nine_shadow_programs_and_nothing_else() {
