@@ -152,7 +152,7 @@
 //!
 //! **The limit.** The kept textures are a cache of the card's budget
 //! (`crate::cardmem`): they may hold what the target leaves. While the
-//! card's use is far under the target nothing is dropped, and the host
+//! card's use is far under the target only the cache ceiling applies, and the host
 //! textures' heaps grow as they fill (`crate::texheap`). Near it they stop
 //! growing, and the kept side is dropped least recently kept first until
 //! the heaps' free space is the budget's reserve and what the use is past
@@ -228,6 +228,8 @@
 //! does not name one texture); a read made for a change answered from the
 //! store; levels detiled again that differ from what filled the found
 //! texture (`LARP_KEPT_CHECK`); no budget reported for the card.
+
+mod cache;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering::Relaxed};
@@ -2036,10 +2038,17 @@ impl Store {
             self.trim_to_limit(frame);
             return;
         };
-        self.limit = kept_limit(f.target(), kept_cap());
+        let committed = f.used.saturating_add(f.reserve());
+        self.limit = cache::adaptive_limit(
+            f.target(),
+            f.target().saturating_sub(committed),
+            crate::cardmem::pressure_level(),
+            self.limit,
+            kept_cap(),
+        );
         self.trim_to_limit(frame);
         let going: u64 = self.going.iter().map(|g| g.2).sum();
-        let asked = f.used.saturating_add(f.reserve()).saturating_sub(f.target());
+        let asked = committed.saturating_sub(f.target());
         if asked == 0 {
             return;
         }
@@ -2101,19 +2110,14 @@ impl Store {
     }
 }
 
-/// An explicit launch limit takes precedence over the target-based ceiling.
-fn kept_limit(target: u64, cap: Option<u64>) -> u64 {
-    cap.unwrap_or_else(|| (target / 24).clamp(128 << 20, 512 << 20))
-}
-
-/// `LARP_KEPT_MIPS_MB=<n>`: an optional override of [`kept_limit`], in MiB.
+/// `LARP_KEPT_MIPS_MB=<n>`: an optional override of [`cache::kept_limit`], in MiB.
 fn kept_cap() -> Option<u64> {
     static CAP: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
     *CAP.get_or_init(|| {
         std::env::var("LARP_KEPT_MIPS_MB")
             .ok()
             .and_then(|v| v.trim().parse::<u64>().ok())
-            .and_then(|mb| mb.checked_shl(20))
+            .and_then(|mb| mb.checked_mul(1 << 20))
     })
 }
 
@@ -2121,6 +2125,15 @@ fn kept_cap() -> Option<u64> {
 /// handles' lock.
 pub(crate) fn kept_bytes() -> u64 {
     with_mips(|m| m.store.kept_bytes)
+}
+
+/// Publish both figures together so the overlay never needs the handles lock.
+/// This is a subset of the texture heaps, not a separate memory allocation.
+static CACHE_MIB: AtomicU64 = AtomicU64::new(0);
+
+pub(crate) fn cache_mib() -> (u32, u32) {
+    let snapshot = CACHE_MIB.load(Relaxed);
+    (snapshot as u32, (snapshot >> 32) as u32)
 }
 
 /// The store's look at the card's memory once per frame (`Host::mips_send`,
@@ -2138,7 +2151,11 @@ pub(crate) fn submission() {
     if LAST_TRIM_FRAME.load(Relaxed) == frame || LAST_TRIM_FRAME.swap(frame, Relaxed) == frame {
         return;
     }
-    with_mips(|m| m.store.trim());
+    with_mips(|m| {
+        m.store.trim();
+        let mib = |bytes: u64| (bytes >> 20).min(u64::from(u32::MAX));
+        CACHE_MIB.store(mib(m.store.kept_bytes) | (mib(m.store.limit) << 32), Relaxed);
+    });
     if compact_enabled() {
         check_compaction();
     }
@@ -3626,7 +3643,7 @@ mod row_tests {
 
 #[cfg(test)]
 mod kept_limit_tests {
-    use super::{compaction_pressure, kept_limit};
+    use super::{cache::kept_limit, compaction_pressure};
 
     #[test]
     fn heap_scans_require_pressure_or_an_explicit_override() {

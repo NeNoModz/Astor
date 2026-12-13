@@ -815,6 +815,10 @@ mod sampler {
             if let Some(g) = crate::host::host().and_then(|h| h.video_memory_groups()) {
                 let target = crate::cardmem::figures().map(|f| f.target());
                 rows.extend(vram_rows(g[0][1], target, g[0][0]));
+                let (kept, limit) = crate::mips::cache_mib();
+                if limit > 0 {
+                    rows.push(line("Mip cache", format!("{kept} / {limit} MiB"), Tone::Value));
+                }
                 memory(&mut rows, g[0][0], g[0][1]);
                 if g[1][1] >= 1 << 29 {
                     let tone = if g[1][1] > g[1][0] { Tone::Fixed } else { Tone::Value };

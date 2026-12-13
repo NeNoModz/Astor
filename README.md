@@ -173,6 +173,20 @@ FSR Quality. If a whole reflection or shadow flashes while stationary, capture a
 short clip with the settings and location. These options target texture shimmer
 and leave comparison samplers and static samplers unchanged.
 
+### Texture reuse while driving
+
+Leave **Texture cache** on Auto for an adaptive limit. On cards with a streaming
+target above 10 GiB, Astor can retain up to 1 GiB of recently released textures
+for reuse when you revisit an area. It grows the cache only when there is room
+beyond the normal streaming reserve. Under pressure the extra allowance goes
+away. An explicit cache size still takes precedence over Auto.
+
+The full **F9** panel shows **Mip cache** in MiB (retained / limit). These bytes
+are already included in VRAM use. To compare with the old 512 MiB ceiling on a
+16 GB card, drive the same loop twice on Auto, then restart with **Texture cache**
+set to **512** and repeat. Compare frame times on the second lap. This cache
+cannot improve textures that have never loaded.
+
 ### Sunlight and shadow stability
 
 Astor uses integer tile flags for three shadow and raster classifiers by default
