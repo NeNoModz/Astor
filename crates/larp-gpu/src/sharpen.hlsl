@@ -120,7 +120,18 @@ void main(uint3 tid : SV_DispatchThreadID) {
     float high = max(hi, max(max(diagL.x, diagL.y), max(diagL.z, diagL.w)));
     float peak = hi + high;
     float amp = sqrt(saturate(min(lo + low, 2.0 - peak) / max(peak, 1e-5)));
-    float w = -0.2 * s * amp;
+    // A near-Nyquist texture can reverse contrast on every subpixel pan.
+    // Estimate edge direction with the 3x3 Sobel gradient. A clean step
+    // spans four times the local range, while alternating texels cancel.
+    // Fade the sharpening lobe itself so high strengths stay well behaved.
+    float2 slope = float2(
+        (diagL.y - diagL.x) + 2.0 * (crossL.z - crossL.y) + (diagL.w - diagL.z),
+        (diagL.z - diagL.x) + 2.0 * (crossL.w - crossL.x) + (diagL.w - diagL.y)
+    );
+    float span = max(high - low, 1.0 / 255.0);
+    float coherence = dot(slope, slope) / (16.0 * span * span);
+    float edgeWeight = smoothstep(0.04, 0.64, coherence);
+    float w = -0.2 * s * amp * edgeWeight;
     float detail = mid - dot(crossL, float4(0.25, 0.25, 0.25, 0.25));
     float delta = detail * (-4.0 * w / (1.0 + 4.0 * w));
     // Stay inside the local range. A hard step or an isolated glint is

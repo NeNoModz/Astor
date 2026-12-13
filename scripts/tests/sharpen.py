@@ -66,6 +66,38 @@ def dispatch(device, code, data, strength, split=False):
     return np.frombuffer(result, np.float32).reshape(data.shape)
 
 
+def check_subpixel_pan(device, code):
+    """Reject extra shimmer on alternating texels while sharpening coherent edges."""
+    # Pack eight subpixel phases into one dispatch. Omit borders from the
+    # measurements so no 3x3 footprint crosses between phases or patterns.
+    phase = np.arange(8)[:, None, None] / 8
+    y, x = np.mgrid[:64, :128]
+    moving_x = x - phase
+    pattern = np.cos(.95 * np.pi * moving_x) * np.cos(.91 * np.pi * y)
+    edge = .15 + .6 / (1 + np.exp(-(moving_x - 55) * 1.7))
+    samples = np.where(y < 32, .35 + .0015 * x + .035 * pattern, edge)
+    frames = np.ones((*samples.shape, 4), np.float32)
+    frames[..., :3] = samples[..., None]
+    packed = frames.reshape(-1, 128, 4)
+    filtered = dispatch(device, code, packed, .5).reshape(frames.shape)
+
+    def variation(frame):
+        return np.abs(np.diff(frame[:, 2:30, 3:-3, 0], axis=0)).mean()
+
+    def edge_contrast(frame):
+        return np.diff(frame[:, 36:60, :, 0], axis=2).max(axis=2).mean()
+
+    baseline, result = variation(frames), variation(filtered)
+    assert result <= baseline * 1.01, (baseline, result)
+    assert edge_contrast(filtered) > edge_contrast(frames)
+    # The shader must treat horizontal and vertical detail symmetrically.
+    rotated = dispatch(device, code, packed.transpose(1, 0, 2).copy(), .5)
+    np.testing.assert_allclose(rotated.transpose(1, 0, 2).reshape(frames.shape),
+                               filtered, atol=1e-5)
+    print(f"Pan variation {baseline:.6f} -> {result:.6f}, "
+          f"edge contrast {edge_contrast(frames):.6f} -> {edge_contrast(filtered):.6f}")
+
+
 def check(device, folder, hdr, cas):
     # Non-multiple of 8 to exercise boundary threads. Hard step at the top,
     # soft transitions in the middle, a single bright sample at the bottom.
@@ -81,6 +113,7 @@ def check(device, folder, hdr, cas):
     assert np.isfinite(out).all()
     np.testing.assert_array_equal(data[..., 3], out[..., 3])
     if cas:
+        check_subpixel_pan(device, code)
         split = dispatch(device, code, data, .5, split=True)
         seam = data.shape[1] // 2
         np.testing.assert_array_equal(split[:, :seam], data[:, :seam])

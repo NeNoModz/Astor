@@ -182,6 +182,9 @@ The left half has no added sharpening and the right half uses CAS. Choose
 **CAS** again for the full picture. RCAS uses FSR's built-in filter. CAS uses Astor's contrast-adaptive
 filter on the reconstructed scene. It adjusts brightness within the surrounding
 3×3 range, preserving the center pixel's hue and leaving isolated peaks alone.
+CAS checks the direction of contrast across that same neighborhood. It fades
+the sharpening where adjacent pixels alternate between light and dark, so a
+slow pan is less likely to amplify shimmer. This uses the current frame only.
 The same CAS filter is available on DLSS. Existing RCAS settings stay unchanged.
 
 For a fair comparison, keep render scale fixed and look at lettering, road
